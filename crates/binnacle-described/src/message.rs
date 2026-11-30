@@ -336,12 +336,15 @@ impl Schema {
         })
         .collect();
         // A subject naming a field the table lacks, or a `kind` that is not
-        // text, is none; one without a `kind` reads it from each address.
+        // text, is none; one without a `kind` (or with an empty one) reads
+        // it from each address.
         let subject = (object.get("subject")).and_then(|subject| {
             let field = subject.get("field").and_then(Json::as_str)?.to_owned();
             let kind = match subject.get("kind") {
                 None => None,
-                Some(kind) => Some(kind.as_str()?.to_owned()),
+                Some(kind) => Some(kind.as_str()?)
+                    .filter(|k| !k.is_empty())
+                    .map(String::from),
             };
             (fields.iter().any(|f| f.name == field)).then_some(Subject { kind, field })
         });

@@ -137,6 +137,12 @@ fn a_subject_naming_no_kind_is_written_without_the_key_and_read_back() {
         assert_eq!(written["subject"], subject);
         assert_eq!(Schema::from_json(&written).unwrap(), schema);
     }
+    // An empty kind is none, so it can't pass for a kind.
+    let wire = json!({"fields": fields, "primaryKey": ["id"],
+                      "subject": {"kind": "", "field": "subject"}});
+    let schema = Schema::from_json(&wire).unwrap();
+    assert_eq!(schema.subject.as_ref().unwrap().kind, None);
+    assert_eq!(schema.to_json()["subject"], json!({"field": "subject"}));
 }
 
 #[test]
