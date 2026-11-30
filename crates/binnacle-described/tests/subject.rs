@@ -219,8 +219,9 @@ fn address(tc: &TestCase) -> Option<Wire> {
 }
 
 // Each row's subject is its subject field's value when that is text, and
-// none otherwise, its kind the one named or else its address's, through rows, upserts and a later `table` message that
-// changes the subject; a subject naming a field the table lacks is none.
+// none otherwise, and its kind the one named or else its address's, through
+// rows, upserts and a later `table` message that changes the subject; a
+// subject naming a field the table lacks is none.
 #[hegel::test(test_cases = 200)]
 fn each_rows_subject_is_its_fields_text(tc: TestCase) {
     let fields = ["address", "count", "nowhere"];
