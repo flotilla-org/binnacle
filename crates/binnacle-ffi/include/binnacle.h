@@ -2339,8 +2339,9 @@ int binnacle_described_property(BinnacleDescribedSource *src, uint64_t col, Binn
  * kind of its subject into *kind_out, and the Key of the column holding each
  * row's canonical address into *col_out. That column is an ordinary one. An
  * empty kind means none (a description's empty kind is read as none), and
- * each row's kind is its address's. 0 if the description names no subject,
- * or a field the table lacks. */
+ * each row's kind is its address's: read it per row with
+ * binnacle_described_source_row_subject_kind. 0 if the description names no
+ * subject, or a field the table lacks. */
 int binnacle_described_source_subject(BinnacleDescribedSource *src, BinnacleText *kind_out,
                                       uint64_t *col_out);
 

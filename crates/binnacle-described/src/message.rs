@@ -100,6 +100,8 @@ pub struct Schema {
 pub struct Subject {
     /// The kind of every row's subject; `None` for a table of more than
     /// one kind, whose row's kind is its address's ([`address_kind`]).
+    /// Never `Some("")`: a description's empty kind reads as `None`, so one
+    /// built by hand would not survive `to_json` and `from_json`.
     pub kind: Option<String>,
     pub field: String,
 }
