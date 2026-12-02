@@ -250,6 +250,13 @@ fn a_facets_presentation_survives_a_round_trip_and_none_reads_as_before() {
     assert_eq!(schema.facets[1].presentation, None);
     assert_eq!(Schema::from_json(&schema.to_json()).unwrap(), schema);
 
+    json["facets"][0]["presentation"] = json!("");
+    let empty = Schema::from_json(&json).unwrap();
+    assert_eq!(
+        empty.facets[0].presentation, None,
+        "an empty key names none"
+    );
+
     let plain = Schema::from_json(&launches()).unwrap();
     assert!(plain.facets.iter().all(|f| f.presentation.is_none()));
     assert!(plain.to_json()["facets"][0].get("presentation").is_none());

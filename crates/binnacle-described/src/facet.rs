@@ -63,7 +63,7 @@ pub struct Facet {
     pub label: Option<String>,
     /// The presentation it opens, a stable key such as `terminal` or
     /// `conversation`. Facets of one subject that name the same one are
-    /// routes to it. `None`: it is a presentation of its own.
+    /// routes to it. `None`, or an empty key: it is a presentation of its own.
     pub presentation: Option<String>,
     pub endpoint: Endpoint,
     /// The field whose value says whether the Facet can be reached: the
@@ -120,7 +120,7 @@ impl Facet {
         Some(Facet {
             recipe,
             label: text("label"),
-            presentation: text("presentation"),
+            presentation: text("presentation").filter(|p| !p.is_empty()),
             endpoint,
             state,
             reachable,
