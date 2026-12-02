@@ -258,15 +258,16 @@ function numeric(v: unknown): number | undefined {
   return undefined;
 }
 
-/** A column of unsigned integers (non-negative bigints, with nulls) sorts exactly, as `u64`. */
-function unsigned(values: unknown[]): boolean {
-  return values.every((v) => v == null || (typeof v === "bigint" && v >= 0n && v < 1n << 64n)) && values.some((v) => v != null);
+/** Whether every value of a column that is not null is a bigint in `min..end`, and at least one is not null. */
+function bigints(values: unknown[], min: bigint, end: bigint): boolean {
+  return values.every((v) => v == null || (typeof v === "bigint" && v >= min && v < end)) && values.some((v) => v != null);
 }
 
+/** A column of unsigned integers (non-negative bigints, with nulls) sorts exactly, as `u64`. */
+const unsigned = (values: unknown[]) => bigints(values, 0n, 1n << 64n);
+
 /** A column of signed integers (bigints in `-2^63..2^63`, with nulls) sorts exactly, as `i64`. */
-function signed(values: unknown[]): boolean {
-  return values.every((v) => v == null || (typeof v === "bigint" && v >= -(1n << 63n) && v < 1n << 63n)) && values.some((v) => v != null);
-}
+const signed = (values: unknown[]) => bigints(values, -(1n << 63n), 1n << 63n);
 
 /**
  * A column sorts as unsigned integers if all its values are, else as signed integers if all its values are, else as
