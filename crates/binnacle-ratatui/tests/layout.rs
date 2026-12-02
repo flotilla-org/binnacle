@@ -210,7 +210,20 @@ fn a_restored_layout_saves_back_the_same_beside_initial_sizes(tc: TestCase) {
     let [mut a, mut b] = grids;
     let [sizes_a, mut sizes_b] = sizes;
     let saved = save_layout(&mut a.grid, Some(&sizes_a));
+    let listed = |axis: Axis, key| saved.sizes[axis.index()].iter().any(|&(k, _)| k == key);
+    let own: Vec<(Axis, Key, f32)> = Axis::ALL
+        .into_iter()
+        .flat_map(|axis| b.grid.size_overrides(axis).map(move |(k, s)| (axis, k, s)))
+        .filter(|&(axis, key, size)| sizes_b.computed(axis, key, size) && !listed(axis, key))
+        .collect();
     b.input(|g| assert!(restore_layout(g, &saved, Some(&sizes_b))));
+    for (axis, key, size) in own {
+        assert_eq!(
+            b.grid.size_override(axis, key),
+            Some(size),
+            "b's own fit or fill"
+        );
+    }
     settle(&mut b, &mut sizes_b);
     // A saved size that happens to equal b's own fit or fill for the item
     // reads as b's: equal sizes are not told apart, as on the web.
