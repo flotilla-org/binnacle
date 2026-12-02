@@ -69,7 +69,8 @@ impl InitialSizes {
     }
 
     /// Whether `size` is the fit or fill this set for `key` on `axis`:
-    /// the widget's own, not the host's or the user's.
+    /// the widget's own, not the host's or the user's. A size the user sets
+    /// equal to it cannot be told apart, and counts as computed too.
     pub fn computed(&self, axis: Axis, key: Key, size: f32) -> bool {
         self.computed[axis.index()].get(&key) == Some(&size)
     }
