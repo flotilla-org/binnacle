@@ -53,8 +53,8 @@ pub enum Endpoint {
     Tcp(String),
     /// A Unix socket, asked with `Host: localhost`.
     Unix(PathBuf),
-    /// A Windows named pipe (`\\.\pipe\name`), asked with `Host:
-    /// localhost`.
+    /// A Windows named pipe, by its full name (`\\.\pipe\name`, not
+    /// `name` alone), asked with `Host: localhost`.
     Pipe(PathBuf),
 }
 
