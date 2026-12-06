@@ -572,3 +572,42 @@ fn a_catalogue_changed_under_the_open_menu_puts_the_cursor_on_its_first_availabl
     assert!(menu.answered);
     assert_eq!(menu.entries[menu.cursor].action.id, "explain");
 }
+
+#[test]
+fn a_catalogue_changed_under_the_open_menu_asks_for_the_row_again() {
+    let mut s = table(shipments(), Rc::new(|_| available(&["track"])));
+    let mut host = Host {
+        catalogue: vec![RowAction::invoke("copy-link", "Copy link")],
+        asked: Vec::new(),
+    };
+    let catalogue = host.catalogue();
+    s.grid.set_row_actions(ActionOrigin::Host, catalogue);
+    s.input(|g| g.action(Action::OpenRowMenu));
+    for e in s.effects() {
+        if let Effect::RowActionsRequested { rows } = e {
+            s.grid
+                .answer_row_actions(ActionOrigin::Host, &mut host, &rows);
+        }
+    }
+    assert_eq!(menu_labels(&mut s), ["Track", "Copy link"]);
+
+    // The host's catalogue changes: its old answer is dropped and the row asked for again.
+    host.catalogue = vec![RowAction::invoke("share", "Share")];
+    let catalogue = host.catalogue();
+    s.input(|g| g.set_row_actions(ActionOrigin::Host, catalogue));
+    assert!(!s.grid.snapshot().row_menu().unwrap().answered);
+    let effects = s.effects();
+    assert!(effects.contains(&Effect::RowActionsRequested { rows: vec![Key(2)] }));
+    for e in effects {
+        if let Effect::RowActionsRequested { rows } = e {
+            s.grid
+                .answer_row_actions(ActionOrigin::Host, &mut host, &rows);
+        }
+    }
+    assert_eq!(menu_labels(&mut s), ["Track", "Share"]);
+
+    // Declaring the same catalogue again asks nothing.
+    let catalogue = host.catalogue();
+    s.input(|g| g.set_row_actions(ActionOrigin::Host, catalogue));
+    assert_eq!(s.effects(), vec![]);
+}

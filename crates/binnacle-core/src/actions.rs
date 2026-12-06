@@ -267,16 +267,25 @@ impl Answers {
     fn answer(&mut self, origin: ActionOrigin, actions: Vec<(String, Availability)>) {
         self.0[origin.index()] = Some(actions);
     }
+
+    fn forget(&mut self, origin: ActionOrigin) {
+        self.0[origin.index()] = None;
+    }
 }
 
 impl Grid {
     /// Declares `origin`'s catalogue of Row Actions, replacing what it
     /// declared before; an empty one withdraws it. An origin that declares
-    /// one must answer each `RowActionsRequested` with
-    /// [`Grid::row_actions_answered`], or Activate waits on it. While neither the Table
-    /// Source nor the host declares any, Activate emits `Activated` at once
-    /// and the row menu does not open. An open menu shows the new catalogue.
+    /// one must answer each [`Effect::RowActionsRequested`] with
+    /// [`Grid::row_actions_answered`] (empty when it has nothing for the
+    /// row), or Activate waits on it. While neither the Table Source nor the
+    /// host declares any, Activate emits `Activated` at once and the row
+    /// menu does not open. A catalogue that changes while the menu is open,
+    /// or while Activate waits, drops that origin's answer and asks for the
+    /// row's again, so no answer is read against a catalogue it was not
+    /// given for.
     pub fn set_row_actions(&mut self, origin: ActionOrigin, actions: Vec<RowAction>) {
+        let changed = self.actions.catalogue[origin.index()] != actions;
         self.actions.catalogue[origin.index()] = actions;
         if self.actions.menu.is_some() {
             self.pending_damage.selection = true;
@@ -286,6 +295,24 @@ impl Grid {
             // An Activate waiting on catalogues now withdrawn activates as without them.
             if let Some((row, col, _)) = self.actions.activating.take() {
                 self.activate(row, col);
+            }
+            return;
+        }
+        if changed {
+            let mut asked = Vec::new();
+            if let Some(menu) = self.actions.menu.as_mut() {
+                menu.answers.forget(origin);
+                asked.push(menu.row);
+            }
+            if let Some((row, _, answers)) = self.actions.activating.as_mut() {
+                answers.forget(origin);
+                if !asked.contains(row) {
+                    asked.push(*row);
+                }
+            }
+            let declared = !self.actions.catalogue[origin.index()].is_empty();
+            if declared && !asked.is_empty() {
+                self.push(Effect::RowActionsRequested { rows: asked });
             }
         }
         self.place_cursor();
