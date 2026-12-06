@@ -2081,8 +2081,9 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
       const id = this.feed.rowId(row);
       return id === undefined ? [] : [id];
     });
-    const fromSource = this.options.source.actions?.catalogue().some((a) => a.id === action) ?? false;
-    this.options.onAction?.({ action, origin: fromSource ? "source" : "host", rowIds });
+    // The origin as the Grid ran it, from the catalogues it holds.
+    const origin = this.grid.action_origin(action) === ORIGIN_CODE.host ? "host" : "source";
+    this.options.onAction?.({ action, origin, rowIds });
   }
 
   /** Draws the Grid's row menu under its row, or above it where it would not fit below. */

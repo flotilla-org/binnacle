@@ -267,6 +267,9 @@ fn the_menu_lists_open_actions_then_the_sources_then_the_hosts() {
         }
     }
     assert_eq!(host.asked, vec![Key(2)]);
+    assert_eq!(s.grid.action_origin("track"), Some(ActionOrigin::Source));
+    assert_eq!(s.grid.action_origin("copy-link"), Some(ActionOrigin::Host));
+    assert_eq!(s.grid.action_origin("nothing"), None);
     assert_eq!(
         menu_labels(&mut s),
         [
@@ -499,4 +502,26 @@ fn an_activate_waiting_on_withdrawn_catalogues_activates() {
     assert_eq!(queued, [Effect::RowActionsRequested { rows: vec![Key(2)] }]);
     s.input(|g| g.set_row_actions(ActionOrigin::Source, Vec::new()));
     assert_eq!(activated(&s.effects()), 1);
+}
+
+#[test]
+fn an_activate_left_unanswered_is_dropped_by_cancel_or_a_focus_move() {
+    let mut s = table(shipments(), Rc::new(|_| available(&["notes"])));
+    let host = vec![RowAction::invoke("copy-link", "Copy link")];
+    s.grid.set_row_actions(ActionOrigin::Host, host);
+    // The host never answers, so Activate waits.
+    s.input(|g| g.action(Action::Activate));
+    assert_eq!(invoked(&s.effects()), vec![]);
+    s.input(|g| g.action(Action::Cancel));
+    s.input(|g| g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new()));
+    let effects = s.effects();
+    assert_eq!((invoked(&effects), activated(&effects)), (vec![], 0));
+
+    s.input(|g| g.action(Action::Activate));
+    s.effects();
+    s.input(|g| g.set_focus(Key(4), Key(1)));
+    s.frame(V);
+    s.input(|g| g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new()));
+    let effects = s.effects();
+    assert_eq!((invoked(&effects), activated(&effects)), (vec![], 0));
 }

@@ -674,6 +674,7 @@ impl Grid {
             Action::SelectColumn => self.select_whole(Axis::Cols),
             Action::SelectRow => self.select_whole(Axis::Rows),
             Action::Cancel => {
+                self.cancel_activate();
                 if self.gesture.capturing() {
                     self.cancel();
                     self.relocate();

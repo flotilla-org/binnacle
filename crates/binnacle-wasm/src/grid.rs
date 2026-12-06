@@ -674,6 +674,15 @@ impl WebGrid {
         self.grid.refuses(&Action::OpenRowMenu)
     }
 
+    /// The origin of the action `id` in the catalogues declared now (0 the
+    /// Table Source, 1 the host), as the Grid ran it; `undefined` for none.
+    pub fn action_origin(&self, id: &str) -> Option<u8> {
+        self.grid.action_origin(id).map(|o| match o {
+            binnacle_core::ActionOrigin::Source => 0,
+            binnacle_core::ActionOrigin::Host => 1,
+        })
+    }
+
     /// Whether the row menu is open, holding the keys.
     pub fn row_menu_open(&mut self) -> bool {
         self.grid.snapshot().row_menu().is_some()

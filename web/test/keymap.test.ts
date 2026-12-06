@@ -139,10 +139,11 @@ test("the defaults leave other chords as they were", () =>
   }));
 
 // The tree keys are bound, but act only in the outline column: elsewhere
-// the widget leaves them to the page and the editor (see `input.ts`).
+// the widget leaves them to the page and the editor (see `input.ts`). `x`
+// opens the row menu only where there are Row Actions, and types elsewhere.
 const TREE_KEYS = new Set(["Tab", "*", ..."0123456789"]);
 
-test("by default, characters typed alone or with Shift and Tab are not the grid's, but for the tree keys", () =>
+test("by default, characters typed alone or with Shift and Tab are not the grid's, but for the tree keys and x", () =>
   hegel.test((tc) => {
     const platform = tc.draw(platforms);
     const shift = tc.draw(gs.booleans());
@@ -151,6 +152,7 @@ test("by default, characters typed alone or with Shift and Tab are not the grid'
     const keymap = createKeymap({ platform });
     const action = keymap.lookup(press(key, new Set<Modifier>(shift ? ["shift"] : [])));
     const tree = action?.type === "LeaveOutline" || action?.type === "ExpandAll" || action?.type === "ExpandTo";
+    if (action?.type === "OpenRowActions") return expect(key.toLowerCase() === "x" && !shift).toBe(true);
     expect(tree ? TREE_KEYS.has(key) : action).toBe(tree ? true : undefined);
   }));
 
