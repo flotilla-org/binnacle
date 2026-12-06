@@ -323,7 +323,10 @@ impl Grid {
             self.actions.activating = None;
             self.activate_with(row, col, &answers);
         }
-        self.place_cursor();
+        // The same catalogue again keeps a cursor the user moved.
+        if changed {
+            self.place_cursor();
+        }
     }
 
     /// Puts an answered menu's cursor on its first available entry.
@@ -371,6 +374,10 @@ impl Grid {
         row: Key,
         mut actions: Vec<(String, Availability)>,
     ) {
+        // An origin with no catalogue has nothing to say.
+        if self.actions.catalogue[origin.index()].is_empty() {
+            return;
+        }
         let waiting = self.actions.activating.as_ref().is_some_and(|a| a.0 == row);
         if let Some(menu) = self.actions.menu.as_mut().filter(|m| m.row == row) {
             let actions = if waiting {
@@ -462,6 +469,7 @@ impl Grid {
         };
         let (id, row) = (entry.action.id.clone(), menu.row);
         self.close_row_menu();
+        // TODO(#436): an Open action emits `FacetOpened` instead.
         self.push(Effect::ActionInvoked {
             action: id,
             rows: vec![row],

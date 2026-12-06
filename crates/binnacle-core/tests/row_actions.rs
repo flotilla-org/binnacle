@@ -646,3 +646,24 @@ fn an_activate_waiting_on_an_origin_whose_catalogue_is_withdrawn_goes_on() {
     let effects = s.effects();
     assert_eq!((invoked(&effects), activated(&effects)), (vec![], 1));
 }
+
+#[test]
+fn the_same_catalogue_declared_again_keeps_the_cursor() {
+    let mut s = table(
+        shipments(),
+        Rc::new(|_| available(&["track", "notes", "abandon"])),
+    );
+    s.input(|g| g.action(Action::OpenRowMenu));
+    s.frame(V);
+    let down = Action::MoveFocus {
+        axis: Axis::Rows,
+        by: FocusStep::Item,
+        forward: true,
+        extend: false,
+    };
+    s.input(|g| g.action(down));
+    assert_eq!(s.grid.snapshot().row_menu().unwrap().cursor, 1);
+    s.input(|g| g.set_row_actions(ActionOrigin::Source, shipments()));
+    assert_eq!(s.grid.snapshot().row_menu().unwrap().cursor, 1);
+    assert_eq!(s.effects(), vec![], "nothing asked again");
+}
