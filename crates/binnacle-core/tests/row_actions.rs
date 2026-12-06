@@ -611,3 +611,27 @@ fn a_catalogue_changed_under_the_open_menu_asks_for_the_row_again() {
     s.input(|g| g.set_row_actions(ActionOrigin::Host, catalogue));
     assert_eq!(s.effects(), vec![]);
 }
+
+#[test]
+fn an_activate_waiting_on_an_origin_whose_catalogue_is_withdrawn_goes_on() {
+    let mut s = table(shipments(), Rc::new(|_| available(&["notes"])));
+    let mut host = Host {
+        catalogue: vec![RowAction::invoke("copy-link", "Copy link")],
+        asked: Vec::new(),
+    };
+    let catalogue = host.catalogue();
+    s.grid.set_row_actions(ActionOrigin::Host, catalogue);
+    s.input(|g| g.action(Action::Activate));
+    // Only the host answers; the source's part is still due.
+    let queued: Vec<Effect> = std::iter::from_fn(|| s.grid.poll_effect())
+        .map(|e| e.effect)
+        .collect();
+    assert_eq!(queued, [Effect::RowActionsRequested { rows: vec![Key(2)] }]);
+    s.grid
+        .answer_row_actions(ActionOrigin::Host, &mut host, &[Key(2)]);
+    assert_eq!(s.effects(), vec![]);
+    // The source withdraws its catalogue: the host's answer is all Activate needs.
+    s.input(|g| g.set_row_actions(ActionOrigin::Source, Vec::new()));
+    let effects = s.effects();
+    assert_eq!((invoked(&effects), activated(&effects)), (vec![], 1));
+}

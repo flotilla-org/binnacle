@@ -315,6 +315,13 @@ impl Grid {
                 self.push(Effect::RowActionsRequested { rows: asked });
             }
         }
+        // A withdrawn catalogue may leave a waiting Activate with every answer it needs.
+        if let Some((row, col, answers)) = self.actions.activating.clone()
+            && self.actions.ready(&answers)
+        {
+            self.actions.activating = None;
+            self.activate_with(row, col, &answers);
+        }
         self.place_cursor();
     }
 
@@ -536,6 +543,8 @@ impl Grid {
 
     /// Runs the row's default action if it is available, else its first
     /// available Open action, else emits `Activated` as without actions.
+    /// An Open action emits `ActionInvoked` as an Invoke one does, until the
+    /// Facets slice (#436) gives Facets their own Effect.
     fn activate_with(&mut self, row: Key, col: Key, answers: &Answers) {
         let entries = self.actions.entries(answers);
         let available = |e: &&RowMenuEntry| e.availability.is_available();
