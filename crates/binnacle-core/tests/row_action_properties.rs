@@ -159,6 +159,12 @@ fn the_menu_lists_what_the_row_takes_in_menu_order(tc: TestCase) {
         })
         .collect();
     assert_eq!(got, want);
+    let first = want.iter().position(|m| m.2.is_available());
+    assert_eq!(
+        menu.cursor,
+        first.unwrap_or(0),
+        "the cursor starts on the first available"
+    );
 }
 
 #[hegel::test(test_cases = 500)]
