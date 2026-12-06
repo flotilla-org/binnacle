@@ -369,24 +369,20 @@ impl Grid {
         &mut self,
         origin: ActionOrigin,
         row: Key,
-        actions: Vec<(String, Availability)>,
+        mut actions: Vec<(String, Availability)>,
     ) {
-        let menu = self.actions.menu.as_ref().is_some_and(|m| m.row == row);
-        let activating = self.actions.activating.as_ref().is_some_and(|a| a.0 == row);
-        // Moved where only one of the two waits on it.
-        let (for_menu, for_activate) = match (menu, activating) {
-            (true, true) => (Some(actions.clone()), Some(actions)),
-            (true, false) => (Some(actions), None),
-            (false, _) => (None, Some(actions)),
-        };
-        if let (Some(actions), Some(menu)) = (for_menu, self.actions.menu.as_mut()) {
+        let waiting = self.actions.activating.as_ref().is_some_and(|a| a.0 == row);
+        if let Some(menu) = self.actions.menu.as_mut().filter(|m| m.row == row) {
+            let actions = if waiting {
+                actions.clone()
+            } else {
+                std::mem::take(&mut actions)
+            };
             menu.answers.answer(origin, actions);
             self.place_cursor();
             self.pending_damage.selection = true;
         }
-        if let Some(actions) = for_activate.filter(|_| activating)
-            && let Some((_, col, answers)) = self.actions.activating.as_mut()
-        {
+        if waiting && let Some((_, col, answers)) = self.actions.activating.as_mut() {
             answers.answer(origin, actions);
             let (col, answers) = (*col, answers.clone());
             if self.actions.ready(&answers) {
