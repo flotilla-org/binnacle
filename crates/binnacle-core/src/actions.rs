@@ -149,7 +149,8 @@ impl Availability {
 
 /// What gives Row Actions: a catalogue, and each action's availability for
 /// one row, leaving out the actions the row doesn't take (an id the
-/// catalogue lacks is ignored). A host action
+/// catalogue lacks is ignored). It must answer every request, with an empty
+/// answer when the row takes nothing, or Activate on that row waits on it. A host action
 /// provider is one; [`Grid::answer_row_actions`] asks it.
 pub trait ActionProvider {
     fn catalogue(&mut self) -> Vec<RowAction>;

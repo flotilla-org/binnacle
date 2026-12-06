@@ -41,7 +41,8 @@ export type Availability =
  * What gives Row Actions: a catalogue, and for one row each action of it
  * the row takes, by id, with its availability; an action a row doesn't
  * take is left out. The widget asks only for the focused row, when the row
- * menu opens or Activate is pressed.
+ * menu opens or Activate is pressed. Answer every request, `{}` when the row
+ * takes nothing: Activate waits on it (a throw or a rejection counts as `{}`).
  */
 export interface RowActionProvider<RowId = unknown> {
   catalogue(): readonly RowAction[];
