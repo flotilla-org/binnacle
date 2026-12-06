@@ -1,6 +1,7 @@
 use binnacle_core::{
-    Axis, ChangeNotice, Distinct, DistinctQuery, Effect, FindDirection, FindMatch, FindQuery, Grid,
-    Key, Located, Position, Stamped, Support, TextSupport, Totals, ViewSpec,
+    ActionOrigin, Availability, Axis, ChangeNotice, Distinct, DistinctQuery, Effect, FindDirection,
+    FindMatch, FindQuery, Grid, Key, Located, Position, RowAction, Stamped, Support, TextSupport,
+    Totals, ViewSpec,
 };
 
 /// A Table Source's answer to a requested View Spec: the spec it now applies
@@ -139,6 +140,20 @@ pub trait PumpSource {
     fn move_items(&mut self, _axis: Axis, _keys: &[Key], _to: Position) -> Result<Moved, String> {
         Err("These can't be moved".into())
     }
+
+    /// The table's Row Actions, for the host to declare with
+    /// [`Grid::set_row_actions`] as [`ActionOrigin::Source`]'s. The default
+    /// has none.
+    fn action_catalogue(&mut self) -> Vec<RowAction> {
+        Vec::new()
+    }
+
+    /// Each action of the catalogue the row with `row` takes, with its
+    /// availability, leaving out those it doesn't take. [`pump`] asks only
+    /// for the rows a `RowActionsRequested` names. The default gives none.
+    fn row_actions(&mut self, _row: Key) -> Vec<(String, Availability)> {
+        Vec::new()
+    }
 }
 
 /// Has `grid` forget the Keys it holds state on that `source` retired.
@@ -190,7 +205,9 @@ pub fn answer_move(
 /// Change Notices (or `view_applied` of the previous spec to reject it), and
 /// `Locate` with `located`, `MoveRequested` as [`answer_move`] does, and
 /// `FindStepRequested` with `find_stepped` (`find_stepped_within` where
-/// the match has ancestors). Answers can queue more Effects,
+/// the match has ancestors), and `RowActionsRequested` with the Table
+/// Source's part through `row_actions_answered` (the host answers its own
+/// part, from `seen`). Answers can queue more Effects,
 /// which the same loop drains. Movability is declared from
 /// [`PumpSource::movable`] before draining and after each answer. `seen`
 /// gets every Effect drained, in order, after the pump has answered it.
@@ -230,6 +247,12 @@ pub fn pump(
                 }
                 None => grid.find_stepped(None),
             },
+            Effect::RowActionsRequested { rows } => {
+                for &row in rows {
+                    let actions = source.row_actions(row);
+                    grid.row_actions_answered(ActionOrigin::Source, row, actions);
+                }
+            }
             _ => {}
         }
         if matches!(
