@@ -535,6 +535,8 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
       catchUp: () => this.catchUp(),
       focusChanged: () => {
         this.painter.focused = this.input.focused;
+        // Focus leaving the widget closes the row menu, as a press elsewhere in it does.
+        if (!this.input.focused) this.grid.close_row_menu();
         this.invalidate();
       },
       snapshot: () => this.last,

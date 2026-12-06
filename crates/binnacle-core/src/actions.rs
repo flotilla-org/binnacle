@@ -275,11 +275,15 @@ impl Grid {
     /// and the row menu does not open. An open menu shows the new catalogue.
     pub fn set_row_actions(&mut self, origin: ActionOrigin, actions: Vec<RowAction>) {
         self.actions.catalogue[origin.index()] = actions;
-        if !self.actions.any() && self.actions.menu.take().is_some() {
-            self.pending_damage.selection = true;
-        }
         if self.actions.menu.is_some() {
             self.pending_damage.selection = true;
+        }
+        if !self.actions.any() {
+            self.actions.menu = None;
+            // An Activate waiting on catalogues now withdrawn activates as without them.
+            if let Some((row, col, _)) = self.actions.activating.take() {
+                self.activate(row, col);
+            }
         }
     }
 

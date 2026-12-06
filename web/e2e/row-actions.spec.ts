@@ -117,3 +117,12 @@ test("Enter runs the default action, else the first Open action, else activates"
   await expect.poll(() => run(page, "return f.activated")).toEqual(["row-3"]);
   expect(await actions(page)).toHaveLength(2);
 });
+
+test("focus leaving the grid closes the row menu", async ({ page }) => {
+  await focusRow(page, "row-5");
+  await page.keyboard.press("x");
+  await expect(menu(page)).toBeVisible();
+  await page.mouse.click(800, 500);
+  await expect(menu(page)).toHaveCount(0);
+  expect(await actions(page)).toEqual([]);
+});

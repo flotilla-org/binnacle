@@ -488,3 +488,15 @@ fn a_right_click_focuses_the_cell_and_opens_its_rows_menu() {
     s.frame(V);
     assert!(s.grid.snapshot().row_menu().is_none());
 }
+
+#[test]
+fn an_activate_waiting_on_withdrawn_catalogues_activates() {
+    let mut s = table(shipments(), Rc::new(|_| Vec::new()));
+    s.input(|g| g.action(Action::Activate));
+    let queued: Vec<Effect> = std::iter::from_fn(|| s.grid.poll_effect())
+        .map(|e| e.effect)
+        .collect();
+    assert_eq!(queued, [Effect::RowActionsRequested { rows: vec![Key(2)] }]);
+    s.input(|g| g.set_row_actions(ActionOrigin::Source, Vec::new()));
+    assert_eq!(activated(&s.effects()), 1);
+}
