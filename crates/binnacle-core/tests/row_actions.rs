@@ -525,3 +525,50 @@ fn an_activate_left_unanswered_is_dropped_by_cancel_or_a_focus_move() {
     let effects = s.effects();
     assert_eq!((invoked(&effects), activated(&effects)), (vec![], 0));
 }
+
+#[test]
+fn a_repeat_activate_waiting_on_the_row_asks_nothing_again() {
+    let mut s = table(shipments(), Rc::new(|_| available(&["notes"])));
+    s.grid.set_row_actions(
+        ActionOrigin::Host,
+        vec![RowAction::invoke("copy-link", "Copy link")],
+    );
+    s.input(|g| g.action(Action::Activate));
+    s.input(|g| g.action(Action::Activate));
+    let asked = (s.effects().into_iter())
+        .filter(|e| matches!(e, Effect::RowActionsRequested { .. }))
+        .count();
+    assert_eq!(asked, 1);
+    s.input(|g| g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new()));
+    assert_eq!(invoked(&s.effects()), [("notes".to_string(), vec![Key(2)])]);
+}
+
+#[test]
+fn a_catalogue_changed_under_the_open_menu_puts_the_cursor_on_its_first_available() {
+    let greyed = |id: &str| {
+        let condition = "no".to_string();
+        (id.to_string(), Availability::Inapplicable { condition })
+    };
+    let mut s = table(
+        shipments(),
+        Rc::new(move |_| {
+            vec![
+                greyed("notes"),
+                greyed("track"),
+                ("explain".into(), Availability::Available),
+            ]
+        }),
+    );
+    s.grid.set_row_actions(
+        ActionOrigin::Host,
+        vec![RowAction::invoke("copy-link", "Copy link")],
+    );
+    s.input(|g| g.action(Action::OpenRowMenu));
+    s.frame(V);
+    // The host never answers; withdrawing its catalogue readies the menu.
+    s.input(|g| g.set_row_actions(ActionOrigin::Host, Vec::new()));
+    let snapshot = s.grid.snapshot();
+    let menu = snapshot.row_menu().unwrap();
+    assert!(menu.answered);
+    assert_eq!(menu.entries[menu.cursor].action.id, "explain");
+}

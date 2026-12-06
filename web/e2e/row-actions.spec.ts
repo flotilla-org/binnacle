@@ -126,3 +126,14 @@ test("focus leaving the grid closes the row menu", async ({ page }) => {
   await expect(menu(page)).toHaveCount(0);
   expect(await actions(page)).toEqual([]);
 });
+
+test("without Row Actions, x types into the cell as any letter", async ({ page }) => {
+  await page.goto("/e2e/fixtures/row-actions.html?none");
+  await expect(page.locator("#grid")).toHaveAttribute("data-painted", "true");
+  await focusRow(page, "row-5");
+  await page.keyboard.press("x");
+  await expect(menu(page)).toHaveCount(0);
+  await expect.poll(() => run(page, "return f.frame.editing")).toEqual({ row: "row-5", col: "state" });
+  await page.keyboard.press("Enter");
+  await expect.poll(() => run(page, "return f.committed")).toEqual(["row-5.state=x"]);
+});

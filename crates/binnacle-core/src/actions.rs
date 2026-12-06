@@ -148,7 +148,8 @@ impl Availability {
 }
 
 /// What gives Row Actions: a catalogue, and each action's availability for
-/// one row, leaving out the actions the row doesn't take. A host action
+/// one row, leaving out the actions the row doesn't take (an id the
+/// catalogue lacks is ignored). A host action
 /// provider is one; [`Grid::answer_row_actions`] asks it.
 pub trait ActionProvider {
     fn catalogue(&mut self) -> Vec<RowAction>;
@@ -287,6 +288,24 @@ impl Grid {
                 self.activate(row, col);
             }
         }
+        self.place_cursor();
+    }
+
+    /// Puts an answered menu's cursor on its first available entry.
+    fn place_cursor(&mut self) {
+        let Some(menu) = &self.actions.menu else {
+            return;
+        };
+        if !self.actions.ready(&menu.answers) {
+            return;
+        }
+        let entries = self.actions.entries(&menu.answers);
+        let cursor = (entries.iter())
+            .position(|e| e.availability.is_available())
+            .unwrap_or(0);
+        if let Some(m) = self.actions.menu.as_mut() {
+            m.cursor = cursor;
+        }
     }
 
     /// The catalogue `origin` declared.
@@ -308,8 +327,9 @@ impl Grid {
     /// menu shows, or Activate goes on, once every origin with a catalogue
     /// has answered, so every origin that declares one must answer, an
     /// empty answer when it has nothing: until then Activate waits (Cancel,
-    /// or focus leaving the row, drops it). An answer for a row not asked
-    /// about is ignored.
+    /// or focus leaving the row, drops it). Answers are matched by row
+    /// alone; one for a row not asked about is ignored, and so is an id
+    /// the origin's catalogue lacks.
     pub fn row_actions_answered(
         &mut self,
         origin: ActionOrigin,
@@ -326,16 +346,7 @@ impl Grid {
         };
         if let (Some(actions), Some(menu)) = (for_menu, self.actions.menu.as_mut()) {
             menu.answers.answer(origin, actions);
-            let answers = menu.answers.clone();
-            if self.actions.ready(&answers) {
-                let entries = self.actions.entries(&answers);
-                let cursor = (entries.iter())
-                    .position(|e| e.availability.is_available())
-                    .unwrap_or(0);
-                if let Some(m) = self.actions.menu.as_mut() {
-                    m.cursor = cursor;
-                }
-            }
+            self.place_cursor();
             self.pending_damage.selection = true;
         }
         if let Some(actions) = for_activate.filter(|_| activating)
@@ -486,6 +497,11 @@ impl Grid {
     pub(crate) fn activate_row(&mut self, row: Key, col: Key) {
         if !self.actions.any() {
             return self.activate(row, col);
+        }
+        // A repeat while one waits on this row asks nothing again: answers
+        // are matched by row, so a late one could not tell the two apart.
+        if self.actions.activating.as_ref().is_some_and(|a| a.0 == row) {
+            return;
         }
         self.actions.activating = Some((row, col, Answers::default()));
         self.push(Effect::RowActionsRequested { rows: vec![row] });
