@@ -533,12 +533,13 @@ impl Grid {
         if !self.actions.any() {
             return self.activate(row, col);
         }
-        // A repeat while one waits on this row asks nothing again: answers
-        // are matched by row, so a late one could not tell the two apart.
-        if self.actions.activating.as_ref().is_some_and(|a| a.0 == row) {
-            return;
+        // A repeat while one waits on this row keeps the answers it has
+        // (they are the row's, whichever request they answer), takes the
+        // latest column and asks again, for an origin that missed the first.
+        match self.actions.activating.as_mut() {
+            Some((waiting, at, _)) if *waiting == row => *at = col,
+            _ => self.actions.activating = Some((row, col, Answers::default())),
         }
-        self.actions.activating = Some((row, col, Answers::default()));
         self.push(Effect::RowActionsRequested { rows: vec![row] });
     }
 

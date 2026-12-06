@@ -108,7 +108,7 @@ pub enum Effect {
         direction: FindDirection,
     },
     /// The row menu opened, or Activate was pressed, on `rows` (the focused
-    /// row): each origin with a Row Action catalogue answers with each
+    /// row, never every row): each origin with a Row Action catalogue answers with each
     /// action a row takes and its availability, through
     /// [`crate::Grid::row_actions_answered`]. Each must answer, empty when it
     /// has nothing for the row: Activate waits on every one.

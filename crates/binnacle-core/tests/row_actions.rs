@@ -527,20 +527,31 @@ fn an_activate_left_unanswered_is_dropped_by_cancel_or_a_focus_move() {
 }
 
 #[test]
-fn a_repeat_activate_waiting_on_the_row_asks_nothing_again() {
-    let mut s = table(shipments(), Rc::new(|_| available(&["notes"])));
-    s.grid.set_row_actions(
-        ActionOrigin::Host,
-        vec![RowAction::invoke("copy-link", "Copy link")],
-    );
+fn a_repeat_activate_on_a_waiting_row_asks_again_with_the_latest_column() {
+    let mut s = table(shipments(), Rc::new(|_| Vec::new()));
+    let host = vec![RowAction::invoke("copy-link", "Copy link")];
+    s.grid.set_row_actions(ActionOrigin::Host, host);
     s.input(|g| g.action(Action::Activate));
+    s.input(|g| g.set_focus(Key(2), Key(0)));
     s.input(|g| g.action(Action::Activate));
     let asked = (s.effects().into_iter())
         .filter(|e| matches!(e, Effect::RowActionsRequested { .. }))
         .count();
-    assert_eq!(asked, 1);
+    assert_eq!(asked, 2, "the repeat asks again");
+    // The source answered both through the pump; the host's one answer completes it, once.
     s.input(|g| g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new()));
-    assert_eq!(invoked(&s.effects()), [("notes".to_string(), vec![Key(2)])]);
+    let effects = s.effects();
+    let activations: Vec<_> = (effects.iter())
+        .filter(|e| matches!(e, Effect::Activated { .. }))
+        .collect();
+    assert_eq!(
+        activations,
+        [&Effect::Activated {
+            row: Key(2),
+            col: Key(0),
+            drill_down: None
+        }]
+    );
 }
 
 #[test]
