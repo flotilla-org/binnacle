@@ -193,7 +193,7 @@ test.each<[Platform, KeyChord, Action]>([
   ["other", { key: "ArrowLeft", ctrlKey: false, altKey: true, shiftKey: true, metaKey: false }, { type: "Pin", axis: "cols", edge: "leading" }],
   ["mac", { key: "Backspace", ctrlKey: false, altKey: true, shiftKey: true, metaKey: false }, { type: "Unpin", axis: "cols" }],
   ["other", { key: "F10", ctrlKey: false, altKey: false, shiftKey: true, metaKey: false }, { type: "OpenColumnMenu" }],
-  ["mac", { key: "ContextMenu", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, { type: "OpenColumnMenu" }],
+  ["mac", { key: "ContextMenu", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, { type: "OpenRowActions" }],
   ["other", { key: "0", code: "Digit0", ctrlKey: true, altKey: true, shiftKey: false, metaKey: false }, { type: "Hide", axis: "cols" }],
   ["other", { key: "9", code: "Digit9", ctrlKey: true, altKey: true, shiftKey: false, metaKey: false }, { type: "Hide", axis: "rows" }],
   // macOS gives Option+0 the key "º", and Shift+0 ")": the physical key finds the binding.
