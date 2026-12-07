@@ -51,7 +51,7 @@ impl ActionOrigin {
 /// unique across the Table Source's and the host's catalogues: where two
 /// give one id, the first in a catalogue stands, and the Table Source's
 /// over the host's. `key` runs it while the row menu
-/// is open; `default` makes it what Activate runs; `broken` says why it
+/// is open (where two share a key, the first in menu order runs); `default` makes it what Activate runs; `broken` says why it
 /// can't run on any row, and greys it wherever a row takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -311,7 +311,9 @@ impl Grid {
     /// empty answer when it has nothing: until then Activate waits (Cancel,
     /// or focus leaving the row, drops it). Answers are matched by row
     /// alone; one for a row not asked about is ignored, and so is an id
-    /// the origin's catalogue lacks.
+    /// the origin's catalogue lacks. Asked about the same row again, the
+    /// Grid keeps the answers it has until each origin answers anew, its
+    /// new answer replacing its old one.
     pub fn row_actions_answered(
         &mut self,
         origin: ActionOrigin,
