@@ -430,9 +430,11 @@ fn an_activate_left_unanswered_is_dropped_by_cancel_or_a_focus_move() {
 
     s.input(|g| g.action(Action::Activate));
     s.effects();
-    s.input(|g| g.set_focus(Key(4), Key(1)));
-    s.frame(V);
-    s.input(|g| g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new()));
+    // Answered before any Snapshot has seen focus move.
+    s.input(|g| {
+        g.set_focus(Key(4), Key(1));
+        g.row_actions_answered(ActionOrigin::Host, Key(2), Vec::new());
+    });
     let effects = s.effects();
     assert_eq!((invoked(&effects), activated(&effects)), (vec![], 0));
 }

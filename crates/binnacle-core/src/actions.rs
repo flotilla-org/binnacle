@@ -325,6 +325,8 @@ impl Grid {
         if self.actions.catalogue[origin.index()].is_empty() {
             return;
         }
+        // Focus may have left the asked row since the last Snapshot.
+        self.follow_row_menu();
         let Some((_, answers)) = self.actions.asked.as_mut().filter(|(r, _)| *r == row) else {
             return;
         };
