@@ -108,10 +108,12 @@ pub enum Effect {
         direction: FindDirection,
     },
     /// The row menu opened, or Activate was pressed, on `rows` (the focused
-    /// row, never every row): each origin with a Row Action catalogue answers with each
-    /// action a row takes and its availability, through
-    /// [`crate::Grid::row_actions_answered`]. Each must answer, empty when it
-    /// has nothing for the row: Activate waits on every one.
+    /// row, never every row): each origin with a Row Action catalogue
+    /// answers with each action a row takes and its availability, through
+    /// [`crate::Grid::row_actions_answered`]. Each must answer, empty when
+    /// it has nothing for the row: Activate waits on every one. Asked again
+    /// about a row it holds answers for, the Grid shows those until the new
+    /// ones come.
     RowActionsRequested { rows: Vec<Key> },
     /// The user ran the Row Action `action` on `rows` (the focused row),
     /// from the row menu or by Activate: the Table Source or the host,

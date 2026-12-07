@@ -50,9 +50,10 @@ impl ActionOrigin {
 /// One action of a catalogue. `id` names it in `ActionInvoked`, and is
 /// unique across the Table Source's and the host's catalogues: where two
 /// give one id, the first in a catalogue stands, and the Table Source's
-/// over the host's. `key` runs it while the row menu
-/// is open (where two share a key, the first in menu order runs); `default` makes it what Activate runs; `broken` says why it
-/// can't run on any row, and greys it wherever a row takes it.
+/// over the host's. `key` runs it while the row menu is open (where two
+/// share a key, the first in menu order has it, greyed or not); `default`
+/// makes it what Activate runs; `broken` says why it can't run on any row,
+/// and greys it wherever a row takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RowAction {
