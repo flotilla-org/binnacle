@@ -36,7 +36,7 @@ mod types;
 mod view;
 
 pub use actions::{
-    ActionKind, ActionOrigin, ActionProvider, Availability, Picks, RowAction, RowMenu, RowMenuEntry,
+    ActionKind, ActionOrigin, Availability, Picks, RowAction, RowMenu, RowMenuEntry,
 };
 pub use corner::{CornerGrid, CornerLevel, CornerTier};
 pub use distinct::{Blanks, Distinct, DistinctQuery, DistinctValue};

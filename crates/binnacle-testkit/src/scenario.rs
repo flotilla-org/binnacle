@@ -5,7 +5,7 @@ use std::ops::Range;
 use binnacle_core::{
     Availability, Axis, AxisConfig, ChangeNotice, Distinct, DistinctQuery, Effect, FindDirection,
     FindMatch, FindQuery, Grid, Grouping, Key, Located, Modifiers, Outline, PointerEvent, Position,
-    RowAction, Snapshot, Stamped, Support, ViewSpec, Viewport,
+    Snapshot, Stamped, Support, ViewSpec, Viewport,
 };
 use binnacle_memory::{
     FindStep, IdentitySource, MemorySource, MovePolicy, Moved, PumpSource, Transposed, Viewed,
@@ -541,10 +541,6 @@ impl<S: ScenarioSource> PumpSource for Answering<'_, S> {
             );
         }
         answer
-    }
-
-    fn action_catalogue(&mut self) -> Vec<RowAction> {
-        self.source.action_catalogue()
     }
 
     fn row_actions(&mut self, row: Key) -> Vec<(String, Availability)> {

@@ -71,10 +71,10 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use binnacle_core::{
-    ActionOrigin, ActionProvider, AggregateValue, Availability, Axis, AxisConfig, Condition,
-    ConditionKind, Depth, DrillDown, EditEnd, Effect, Expand, FindQuery, Form, GRAND_TOTAL, Grid,
-    Grouping, HeaderSpan, ItemKind, Key, Level, Outline, Placement, Position, RowAction,
-    VALUES_FIELD, Value, ViewSpec, Viewport,
+    ActionOrigin, AggregateValue, Availability, Axis, AxisConfig, Condition, ConditionKind, Depth,
+    DrillDown, EditEnd, Effect, Expand, FindQuery, Form, GRAND_TOTAL, Grid, Grouping, HeaderSpan,
+    ItemKind, Key, Level, Outline, Placement, Position, RowAction, VALUES_FIELD, Value, ViewSpec,
+    Viewport,
 };
 use binnacle_group::{Figure, GroupedMemory, SUMMARY_KEY_BIT};
 use binnacle_memory::{FindStep, MemorySource, PumpSource, pump};
@@ -304,8 +304,8 @@ impl Content for Text<'_> {
 /// rows don't take.
 struct Tracking;
 
-impl ActionProvider for Tracking {
-    fn catalogue(&mut self) -> Vec<RowAction> {
+impl Tracking {
+    fn catalogue() -> Vec<RowAction> {
         vec![
             RowAction::invoke("track", "Track")
                 .key('k')
@@ -313,7 +313,7 @@ impl ActionProvider for Tracking {
         ]
     }
 
-    fn row_actions(&mut self, row: Key) -> Vec<(String, Availability)> {
+    fn row_actions(row: Key) -> Vec<(String, Availability)> {
         match (row.0 as usize) < SHIPMENTS {
             true => vec![("track".into(), Availability::Available)],
             false => Vec::new(),
@@ -560,8 +560,7 @@ fn main() -> io::Result<()> {
     let mut menu = HeaderMenu::new();
     menu.set_fields((0..HEADERS.len() as u64).map(Key).collect());
     // A shipment's own: no group or total row takes it.
-    let mut actions = Tracking;
-    grid.set_row_actions(ActionOrigin::Host, actions.catalogue());
+    grid.set_row_actions(ActionOrigin::Host, Tracking::catalogue());
     let mut chooser = Chooser::new();
     // The column tiers last fitted to the grouping applied.
     let mut tiers: Vec<f32> = Vec::new();
@@ -591,7 +590,9 @@ fn main() -> io::Result<()> {
                 let mut effects = Vec::new();
                 pump(&mut grid, &mut source.over(&rows), |grid, e| {
                     if let Effect::RowActionsRequested { rows } = &e.effect {
-                        grid.answer_row_actions(ActionOrigin::Host, &mut actions, rows);
+                        for &row in rows {
+                            grid.row_actions_answered(ActionOrigin::Host, row, Tracking::row_actions(row));
+                        }
                     }
                     effects.push(e.effect)
                 });

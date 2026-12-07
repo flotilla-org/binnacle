@@ -548,7 +548,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
         if (!at) return false;
         return at.axis === "cols" ? this.openColumnMenu(at.id as ColId) : this.openRowMenu(at.id as RowId);
       },
-      rowMenuOpen: () => this.grid.row_menu_open(),
+      rowMenuOpen: () => this.grid.row_menu() !== null,
       openColumnMenu: () => {
         if (!this.columnMenu) return false;
         // After the next frame, so a focus move just made has landed.
@@ -2023,14 +2023,12 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
     this.feed.answer(effect);
   }
 
-  /** The Row Action providers, by origin. */
-  private actionProviders(): [ActionOrigin, RowActionProvider<RowId>][] {
-    const { source, actions } = this.options;
-    const providers: [ActionOrigin, RowActionProvider<RowId> | undefined][] = [
-      ["source", source.actions],
-      ["host", actions],
+  /** The Row Action providers, by origin, `undefined` where there is none. */
+  private actionProviders(): [ActionOrigin, RowActionProvider<RowId> | undefined][] {
+    return [
+      ["source", this.options.source.actions],
+      ["host", this.options.actions],
     ];
-    return providers.filter((p): p is [ActionOrigin, RowActionProvider<RowId>] => p[1] !== undefined);
   }
 
   /**
@@ -2038,8 +2036,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
    * Grid again, after either changed; an open row menu shows the new ones.
    */
   actionsChanged(): void {
-    for (const origin of ["source", "host"] as const) {
-      const provider = origin === "source" ? this.options.source.actions : this.options.actions;
+    for (const [origin, provider] of this.actionProviders()) {
       this.grid.set_row_actions(ORIGIN_CODE[origin], provider?.catalogue() ?? []);
     }
     this.invalidate();
@@ -2048,6 +2045,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
   /** Asks each provider for the availability of its actions on `rows`, and answers the Grid. */
   private answerRowActions(rows: bigint[]): void {
     for (const [origin, provider] of this.actionProviders()) {
+      if (!provider) continue;
       for (const row of rows) {
         const id = this.feed.rowId(row);
         const answer = (actions: Readonly<Record<string, Availability>>) => {
@@ -2081,9 +2079,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
       const id = this.feed.rowId(row);
       return id === undefined ? [] : [id];
     });
-    // The origin as the Grid ran it, from the catalogues it holds.
-    const origin = this.grid.action_origin(action) === ORIGIN_CODE.host ? "host" : "source";
-    this.options.onAction?.({ action, origin, rowIds });
+    this.options.onAction?.({ action, rowIds });
   }
 
   /** Draws the Grid's row menu under its row, or above it where it would not fit below. */

@@ -71,6 +71,8 @@ pub struct WireRowMenuEntry {
     pub id: String,
     pub kind: WireActionKind,
     pub label: String,
+    /// The label with the condition or reason when greyed.
+    pub text: String,
     pub help: Option<String>,
     pub key: Option<char>,
     pub destructive: bool,
@@ -164,6 +166,7 @@ impl From<&RowMenuEntry<'_>> for WireRowMenuEntry {
                 ActionKind::Open => WireActionKind::Open,
             },
             label: a.label.clone(),
+            text: e.text(),
             help: a.help.clone(),
             key: a.key,
             destructive: a.destructive,

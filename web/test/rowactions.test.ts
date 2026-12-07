@@ -4,7 +4,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { isEffect, type Effect } from "../src/effects";
 import { createKeymap } from "../src/keymap";
-import { entryText, isRowMenu, ORIGIN_CODE, type Availability, type RowAction } from "../src/rowitems";
+import { isRowMenu, ORIGIN_CODE, type Availability, type RowAction } from "../src/rowitems";
 import { fromRows } from "../src/rows";
 import { Harness } from "./harness";
 import { loadForTests } from "./wasm";
@@ -57,7 +57,7 @@ test("the menu asks for the focused row's availability, and lists it in menu ord
   expect(menu.row).toBe(1n);
   expect(menu.answered).toBe(true);
   expect(menu.cursor).toBe(0);
-  expect(menu.entries.map(entryText)).toEqual([
+  expect(menu.entries.map((e) => e.text)).toEqual([
     "Open notes",
     "Track",
     "Abandon (state is running)",
@@ -67,54 +67,13 @@ test("the menu asks for the focused row's availability, and lists it in menu ord
     id: "track",
     kind: "invoke",
     label: "Track",
+    text: "Track",
     help: "Where it is now",
     key: "t",
     destructive: false,
     origin: "source",
     availability: { type: "available" },
   });
-  h.destroy();
-});
-
-test("a key runs its entry as ActionInvoked; a greyed one runs nothing", () => {
-  const h = harness();
-  h.grid.open_row_menu();
-  h.grid.row_actions_answered(ORIGIN_CODE.source, 1n, answer);
-  effects(h);
-  h.grid.type_text("a");
-  expect(effects(h).filter((e) => e.type === "ActionInvoked")).toEqual([]);
-  expect(h.grid.row_menu_open()).toBe(true);
-  h.grid.type_text("t");
-  expect(effects(h).filter((e) => e.type === "ActionInvoked")).toEqual([
-    { type: "ActionInvoked", action: "track", rows: [1n], generation: expect.any(Number) },
-  ]);
-  expect(h.grid.row_menu_open()).toBe(false);
-  h.destroy();
-});
-
-test("Activate runs the first available Open action once the row answers", () => {
-  const h = harness();
-  h.grid.activate();
-  expect(effects(h).map((e) => e.type)).toEqual(["RowActionsRequested"]);
-  h.grid.row_actions_answered(ORIGIN_CODE.source, 1n, answer);
-  expect(effects(h).filter((e) => e.type === "ActionInvoked" || e.type === "Activated")).toEqual([
-    { type: "ActionInvoked", action: "notes", rows: [1n], generation: expect.any(Number) },
-  ]);
-
-  // A row that takes nothing activates as without actions.
-  h.grid.activate();
-  effects(h);
-  h.grid.row_actions_answered(ORIGIN_CODE.source, 1n, {});
-  expect(effects(h).map((e) => e.type)).toContain("Activated");
-  h.destroy();
-});
-
-test("without a catalogue the menu refuses to open", () => {
-  const h = harness();
-  h.grid.set_row_actions(ORIGIN_CODE.source, []);
-  expect(h.grid.refuses_row_menu()).toBe(true);
-  h.grid.open_row_menu();
-  expect(h.grid.row_menu()).toBeNull();
   h.destroy();
 });
 

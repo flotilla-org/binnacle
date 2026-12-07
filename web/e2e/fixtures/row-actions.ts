@@ -12,7 +12,7 @@ const COLS = ["state", "since"];
 
 const fixture = {
   widget: null as unknown as GridWidget<string, string, string>,
-  actions: [] as { action: string; origin: string; rowIds: string[] }[],
+  actions: [] as { action: string; rowIds: string[] }[],
   activated: [] as string[],
   committed: [] as string[],
   /** The last frame's focused cell and edit, by IDs. */

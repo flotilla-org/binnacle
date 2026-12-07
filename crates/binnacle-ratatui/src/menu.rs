@@ -16,8 +16,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use binnacle_core::{
-    Action, AggregateValue, Availability, Axis, Depth, Edge, FocusStep, Grid, Grouping, ItemKind,
-    Key, Position, Snapshot, VALUES_FIELD,
+    Action, AggregateValue, Axis, Depth, Edge, FocusStep, Grid, Grouping, ItemKind, Key, Position,
+    Snapshot, VALUES_FIELD,
 };
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
@@ -1264,11 +1264,7 @@ pub fn render_row_menu(
     for (i, entry) in menu.entries.iter().enumerate().skip(skip).take(room) {
         let action = entry.action;
         let key = action.key.unwrap_or(' ');
-        let text = match &entry.availability {
-            Availability::Available => action.label.clone(),
-            Availability::Inapplicable { condition } => format!("{} ({condition})", action.label),
-            Availability::Broken { reason } => format!("{} (broken: {reason})", action.label),
-        };
+        let text = entry.text();
         let mut style = match entry.availability.is_available() {
             true => theme.body,
             false => theme.body.patch(theme.dim),

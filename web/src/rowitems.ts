@@ -55,7 +55,6 @@ export type ActionOrigin = "source" | "host";
 /** An action the user ran, as `GridOptions.onAction` gets it. */
 export interface ActionInvoked<RowId = unknown> {
   action: string;
-  origin: ActionOrigin;
   /** The rows it runs on: the focused row. */
   rowIds: RowId[];
 }
@@ -65,6 +64,8 @@ export interface RowMenuEntry {
   id: string;
   kind: ActionKind;
   label: string;
+  /** The label, with the condition or "broken: " and the reason when greyed. */
+  text: string;
   help: string | null;
   key: string | null;
   destructive: boolean;
@@ -89,14 +90,6 @@ export function isRowMenu(v: unknown): v is RowMenu {
   if (typeof v !== "object" || v === null) return false;
   const m = v as Record<string, unknown>;
   return typeof m.row === "bigint" && typeof m.cursor === "number" && typeof m.answered === "boolean" && Array.isArray(m.entries);
-}
-
-/** An entry's text: its label, with the condition or "broken: " and the reason when greyed. */
-export function entryText(entry: Pick<RowMenuEntry, "label" | "availability">): string {
-  const a = entry.availability;
-  if (a.type === "inapplicable") return `${entry.label} (${a.condition})`;
-  if (a.type === "broken") return `${entry.label} (broken: ${a.reason})`;
-  return entry.label;
 }
 
 /** The colours the row menu draws in, from the widget's Theme. */
@@ -201,7 +194,7 @@ export function createRowActionMenu(parent: HTMLElement, choose: (index: number)
         k.style.cssText = KEY_STYLE;
         k.textContent = entry.key ?? "";
         const text = document.createElement("span");
-        text.textContent = entryText(entry);
+        text.textContent = entry.text;
         item.append(k, text);
         if (entry.help) item.title = entry.help;
         item.addEventListener("click", () => choose(i));

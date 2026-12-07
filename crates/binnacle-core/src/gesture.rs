@@ -189,7 +189,7 @@ impl Grid {
     /// there. Without a Row Action catalogue it does nothing.
     fn context_press(&mut self, x: f32, y: f32) {
         self.close_row_menu();
-        if !self.row_actions_declared() || self.gesture.capturing() {
+        if !self.actions.any() || self.gesture.capturing() {
             return;
         }
         let Hit::Cell([r, c]) = self.hit(x, y) else {

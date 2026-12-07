@@ -147,16 +147,6 @@ impl Availability {
     }
 }
 
-/// What gives Row Actions: a catalogue, and each action's availability for
-/// one row, leaving out the actions the row doesn't take (an id the
-/// catalogue lacks is ignored). It must answer every request, with an empty
-/// answer when the row takes nothing, or Activate on that row waits on it. A host action
-/// provider is one; [`Grid::answer_row_actions`] asks it.
-pub trait ActionProvider {
-    fn catalogue(&mut self) -> Vec<RowAction>;
-    fn row_actions(&mut self, row: Key) -> Vec<(String, Availability)>;
-}
-
 /// One line of the row menu: an action the row takes, where it came from,
 /// and whether it can run now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,6 +154,19 @@ pub struct RowMenuEntry<'a> {
     pub action: &'a RowAction,
     pub origin: ActionOrigin,
     pub availability: Availability,
+}
+
+impl RowMenuEntry<'_> {
+    /// The entry's text: its label, with the condition, or "broken: " and
+    /// the reason, when it is greyed.
+    pub fn text(&self) -> String {
+        let label = &self.action.label;
+        match &self.availability {
+            Availability::Available => label.clone(),
+            Availability::Inapplicable { condition } => format!("{label} ({condition})"),
+            Availability::Broken { reason } => format!("{label} (broken: {reason})"),
+        }
+    }
 }
 
 /// The open row menu, as a Snapshot gives it: the row it is on, its
@@ -187,35 +190,34 @@ struct Answers([Option<Vec<(String, Availability)>>; 2]);
 pub(crate) struct ActionState {
     /// Each origin's catalogue, in the order given.
     catalogue: [Vec<RowAction>; 2],
-    menu: Option<Menu>,
-    /// An Activate waiting for availability on the row and column it pressed.
-    activating: Option<(Key, Key, Answers)>,
-}
-
-#[derive(Clone, Debug)]
-struct Menu {
-    row: Key,
-    answers: Answers,
-    cursor: usize,
+    /// The row whose availability was asked for and each origin's answer
+    /// so far, held while the menu is open on it or an Activate waits on it.
+    asked: Option<(Key, Answers)>,
+    /// The open row menu's cursor; the menu is on the asked row.
+    menu: Option<usize>,
+    /// The column of an Activate waiting on the asked row's availability.
+    activating: Option<Key>,
 }
 
 impl ActionState {
-    fn any(&self) -> bool {
+    pub(crate) fn any(&self) -> bool {
         self.catalogue.iter().any(|c| !c.is_empty())
     }
 
-    /// Whether every origin with a catalogue has answered.
-    fn ready(&self, answers: &Answers) -> bool {
-        ActionOrigin::ALL
-            .iter()
-            .all(|o| self.catalogue[o.index()].is_empty() || answers.0[o.index()].is_some())
+    /// Whether every origin with a catalogue has answered for the asked row.
+    fn ready(&self) -> bool {
+        self.asked.as_ref().is_some_and(|(_, answers)| {
+            ActionOrigin::ALL
+                .iter()
+                .all(|o| self.catalogue[o.index()].is_empty() || answers.0[o.index()].is_some())
+        })
     }
 
-    /// The row's entries in menu order, once every origin has answered.
-    fn entries(&self, answers: &Answers) -> Vec<RowMenuEntry<'_>> {
-        if !self.ready(answers) {
+    /// The asked row's entries in menu order, once every origin has answered.
+    fn entries(&self) -> Vec<RowMenuEntry<'_>> {
+        let Some((_, answers)) = self.asked.as_ref().filter(|_| self.ready()) else {
             return Vec::new();
-        }
+        };
         let mut entries = Vec::new();
         let groups = [
             (ActionKind::Open, ActionOrigin::Source),
@@ -262,15 +264,12 @@ impl ActionState {
                     .iter()
                     .any(|a| a.id == *id))
     }
-}
 
-impl Answers {
-    fn answer(&mut self, origin: ActionOrigin, actions: Vec<(String, Availability)>) {
-        self.0[origin.index()] = Some(actions);
-    }
-
-    fn forget(&mut self, origin: ActionOrigin) {
-        self.0[origin.index()] = None;
+    /// Lets the asked row go once neither the menu nor an Activate wants it.
+    fn release(&mut self) {
+        if self.menu.is_none() && self.activating.is_none() {
+            self.asked = None;
+        }
     }
 }
 
@@ -281,83 +280,28 @@ impl Grid {
     /// [`Grid::row_actions_answered`] (empty when it has nothing for the
     /// row), or Activate waits on it. While neither the Table Source nor the
     /// host declares any, Activate emits `Activated` at once and the row
-    /// menu does not open. A catalogue that changes while the menu is open,
-    /// or while Activate waits, drops that origin's answer and asks for the
-    /// row's again, so no answer is read against a catalogue it was not
-    /// given for.
+    /// menu does not open. A catalogue that changes closes the row menu and
+    /// drops an Activate waiting on availability.
     pub fn set_row_actions(&mut self, origin: ActionOrigin, actions: Vec<RowAction>) {
-        let changed = self.actions.catalogue[origin.index()] != actions;
-        self.actions.catalogue[origin.index()] = actions;
-        if self.actions.menu.is_some() {
-            self.pending_damage.selection = true;
-        }
-        if !self.actions.any() {
-            self.actions.menu = None;
-            // An Activate waiting on catalogues now withdrawn activates as without them.
-            if let Some((row, col, _)) = self.actions.activating.take() {
-                self.activate(row, col);
-            }
+        if self.actions.catalogue[origin.index()] == actions {
             return;
         }
-        if changed {
-            let mut asked = Vec::new();
-            if let Some(menu) = self.actions.menu.as_mut() {
-                menu.answers.forget(origin);
-                asked.push(menu.row);
-            }
-            if let Some((row, _, answers)) = self.actions.activating.as_mut() {
-                answers.forget(origin);
-                if !asked.contains(row) {
-                    asked.push(*row);
-                }
-            }
-            let declared = !self.actions.catalogue[origin.index()].is_empty();
-            if declared && !asked.is_empty() {
-                self.push(Effect::RowActionsRequested { rows: asked });
-            }
-        }
-        // A withdrawn catalogue may leave a waiting Activate with every answer it needs.
-        if let Some((row, col, answers)) = self.actions.activating.clone()
-            && self.actions.ready(&answers)
-        {
-            self.actions.activating = None;
-            self.activate_with(row, col, &answers);
-        }
-        // The same catalogue again keeps a cursor the user moved.
-        if changed {
-            self.place_cursor();
-        }
+        self.actions.catalogue[origin.index()] = actions;
+        self.close_row_menu();
+        self.actions.activating = None;
+        self.actions.asked = None;
     }
 
     /// Puts an answered menu's cursor on its first available entry.
     fn place_cursor(&mut self) {
-        let Some(menu) = &self.actions.menu else {
-            return;
-        };
-        if !self.actions.ready(&menu.answers) {
+        if self.actions.menu.is_none() || !self.actions.ready() {
             return;
         }
-        let entries = self.actions.entries(&menu.answers);
+        let entries = self.actions.entries();
         let cursor = (entries.iter())
             .position(|e| e.availability.is_available())
             .unwrap_or(0);
-        if let Some(m) = self.actions.menu.as_mut() {
-            m.cursor = cursor;
-        }
-    }
-
-    /// The catalogue `origin` declared.
-    pub fn row_actions(&self, origin: ActionOrigin) -> &[RowAction] {
-        &self.actions.catalogue[origin.index()]
-    }
-
-    /// The origin whose action `id` names in the catalogues declared now:
-    /// the Table Source's where both give it.
-    pub fn action_origin(&self, id: &str) -> Option<ActionOrigin> {
-        ActionOrigin::ALL.into_iter().find(|o| {
-            let catalogue = &self.actions.catalogue[o.index()];
-            catalogue.iter().any(|a| a.id == id)
-        })
+        self.actions.menu = Some(cursor);
     }
 
     /// Answers a `RowActionsRequested` for `row` with `origin`'s part: each
@@ -372,45 +316,39 @@ impl Grid {
         &mut self,
         origin: ActionOrigin,
         row: Key,
-        mut actions: Vec<(String, Availability)>,
+        actions: Vec<(String, Availability)>,
     ) {
         // An origin with no catalogue has nothing to say.
         if self.actions.catalogue[origin.index()].is_empty() {
             return;
         }
-        let waiting = self.actions.activating.as_ref().is_some_and(|a| a.0 == row);
-        if let Some(menu) = self.actions.menu.as_mut().filter(|m| m.row == row) {
-            let actions = if waiting {
-                actions.clone()
-            } else {
-                std::mem::take(&mut actions)
-            };
-            menu.answers.answer(origin, actions);
+        let Some((_, answers)) = self.actions.asked.as_mut().filter(|(r, _)| *r == row) else {
+            return;
+        };
+        answers.0[origin.index()] = Some(actions);
+        if self.actions.menu.is_some() {
             self.place_cursor();
             self.pending_damage.selection = true;
         }
-        if waiting && let Some((_, col, answers)) = self.actions.activating.as_mut() {
-            answers.answer(origin, actions);
-            let (col, answers) = (*col, answers.clone());
-            if self.actions.ready(&answers) {
-                self.actions.activating = None;
-                self.activate_with(row, col, &answers);
-            }
+        if let Some(col) = self.actions.activating
+            && self.actions.ready()
+        {
+            self.activate_with(row, col);
+            self.actions.activating = None;
+            self.actions.release();
         }
     }
 
-    /// Answers a `RowActionsRequested` for `rows` with `provider`'s part,
-    /// as [`Grid::row_actions_answered`] does.
-    pub fn answer_row_actions(
-        &mut self,
-        origin: ActionOrigin,
-        provider: &mut dyn ActionProvider,
-        rows: &[Key],
-    ) {
-        for &row in rows {
-            let actions = provider.row_actions(row);
-            self.row_actions_answered(origin, row, actions);
+    /// Asks for `row`'s availability, keeping the answers already given if
+    /// it is the row asked about; another row's menu or waiting Activate is
+    /// dropped.
+    fn ask(&mut self, row: Key) {
+        if self.actions.asked.as_ref().is_none_or(|(r, _)| *r != row) {
+            self.close_row_menu();
+            self.actions.activating = None;
+            self.actions.asked = Some((row, Answers::default()));
         }
+        self.push(Effect::RowActionsRequested { rows: vec![row] });
     }
 
     /// Opens the row menu on the focused row and asks for its actions'
@@ -423,17 +361,9 @@ impl Grid {
         let Some(row) = self.focused_row() else {
             return;
         };
-        self.actions.menu = Some(Menu {
-            row,
-            answers: Answers::default(),
-            cursor: 0,
-        });
+        self.ask(row);
+        self.actions.menu = Some(0);
         self.pending_damage.selection = true;
-        self.push(Effect::RowActionsRequested { rows: vec![row] });
-    }
-
-    pub(crate) fn row_actions_declared(&self) -> bool {
-        self.actions.any()
     }
 
     pub(crate) fn refuses_row_menu(&self) -> bool {
@@ -449,6 +379,7 @@ impl Grid {
     /// Closes the row menu, running nothing.
     pub fn close_row_menu(&mut self) {
         if self.actions.menu.take().is_some() {
+            self.actions.release();
             self.pending_damage.selection = true;
         }
     }
@@ -460,14 +391,15 @@ impl Grid {
     /// Runs the open row menu's entry at `index` (a click on it): nothing
     /// if it is greyed or there is none.
     pub fn choose_row_action(&mut self, index: usize) {
-        let Some(menu) = &self.actions.menu else {
+        let (Some(_), Some((row, _))) = (self.actions.menu, &self.actions.asked) else {
             return;
         };
-        let entries = self.actions.entries(&menu.answers);
+        let row = *row;
+        let entries = self.actions.entries();
         let Some(entry) = entries.get(index).filter(|e| e.availability.is_available()) else {
             return;
         };
-        let (id, row) = (entry.action.id.clone(), menu.row);
+        let id = entry.action.id.clone();
         self.close_row_menu();
         // TODO(#436): an Open action emits `FacetOpened` instead.
         self.push(Effect::ActionInvoked {
@@ -483,19 +415,16 @@ impl Grid {
     /// Returns whether it took the Action.
     pub(crate) fn row_menu_action(&mut self, action: &crate::effect::Action) -> bool {
         use crate::effect::{Action, FocusStep};
-        let Some(menu) = &self.actions.menu else {
+        let Some(cursor) = self.actions.menu else {
             return false;
         };
-        let entries = self.actions.entries(&menu.answers);
+        let entries = self.actions.entries();
         match action {
             Action::Scroll { .. } | Action::ScrollTo { .. } | Action::ScrollBy { .. } => {
                 return false;
             }
             Action::Cancel | Action::OpenRowMenu => self.close_row_menu(),
-            Action::Activate => {
-                let cursor = menu.cursor;
-                self.choose_row_action(cursor);
-            }
+            Action::Activate => self.choose_row_action(cursor),
             // The menu holds every key: text that is not one character runs
             // nothing and goes no further.
             Action::TypeText(text) => {
@@ -514,15 +443,12 @@ impl Grid {
                 ..
             } if !entries.is_empty() => {
                 let last = entries.len() - 1;
-                let cursor = match (by, forward) {
-                    (FocusStep::Item, true) => (menu.cursor + 1).min(last),
-                    (FocusStep::Item, false) => menu.cursor.saturating_sub(1),
+                self.actions.menu = Some(match (by, forward) {
+                    (FocusStep::Item, true) => (cursor + 1).min(last),
+                    (FocusStep::Item, false) => cursor.saturating_sub(1),
                     (_, true) => last,
                     (_, false) => 0,
-                };
-                if let Some(m) = self.actions.menu.as_mut() {
-                    m.cursor = cursor;
-                }
+                });
                 self.pending_damage.selection = true;
             }
             _ => {}
@@ -532,27 +458,23 @@ impl Grid {
 
     /// Activate on the row and column `row` and `col` (Enter, or a
     /// double-click): without a catalogue it emits `Activated` at once;
-    /// with one it asks for the row's availability first.
+    /// with one it asks for the row's availability first. A repeat while
+    /// one waits on the row takes the latest column and asks again, for an
+    /// origin that missed the first.
     pub(crate) fn activate_row(&mut self, row: Key, col: Key) {
         if !self.actions.any() {
             return self.activate(row, col);
         }
-        // A repeat while one waits on this row keeps the answers it has
-        // (they are the row's, whichever request they answer), takes the
-        // latest column and asks again, for an origin that missed the first.
-        match self.actions.activating.as_mut() {
-            Some((waiting, at, _)) if *waiting == row => *at = col,
-            _ => self.actions.activating = Some((row, col, Answers::default())),
-        }
-        self.push(Effect::RowActionsRequested { rows: vec![row] });
+        self.ask(row);
+        self.actions.activating = Some(col);
     }
 
-    /// Runs the row's default action if it is available, else its first
-    /// available Open action, else emits `Activated` as without actions.
-    /// An Open action emits `ActionInvoked` as an Invoke one does, until the
-    /// Facets slice (#436) gives Facets their own Effect.
-    fn activate_with(&mut self, row: Key, col: Key, answers: &Answers) {
-        let entries = self.actions.entries(answers);
+    /// Runs the asked row's default action if it is available, else its
+    /// first available Open action, else emits `Activated` as without
+    /// actions. An Open action emits `ActionInvoked` as an Invoke one does,
+    /// until the Facets slice (#436) gives Facets their own Effect.
+    fn activate_with(&mut self, row: Key, col: Key) {
+        let entries = self.actions.entries();
         let available = |e: &&RowMenuEntry| e.availability.is_available();
         let chosen = (entries.iter().filter(available))
             .find(|e| e.action.default)
@@ -571,37 +493,32 @@ impl Grid {
 
     /// The open row menu, for the Snapshot.
     pub(crate) fn row_menu(&self) -> Option<RowMenu<'_>> {
-        let menu = self.actions.menu.as_ref()?;
-        let entries = self.actions.entries(&menu.answers);
-        let cursor = menu.cursor.min(entries.len().saturating_sub(1));
+        let cursor = self.actions.menu?;
+        let (row, _) = self.actions.asked.as_ref()?;
+        let entries = self.actions.entries();
         Some(RowMenu {
-            row: menu.row,
-            answered: self.actions.ready(&menu.answers),
+            row: *row,
+            answered: self.actions.ready(),
+            cursor: cursor.min(entries.len().saturating_sub(1)),
             entries,
-            cursor,
         })
     }
 
-    /// Closes the row menu once focus has left its row.
+    /// Closes the row menu, and drops a waiting Activate, once focus has
+    /// left their row.
     pub(crate) fn follow_row_menu(&mut self) {
-        if let Some(menu) = &self.actions.menu
-            && self.focused_row() != Some(menu.row)
+        if let Some((row, _)) = self.actions.asked
+            && self.focused_row() != Some(row)
         {
             self.close_row_menu();
-        }
-        // An Activate still waiting is dropped once focus leaves its row.
-        if self
-            .actions
-            .activating
-            .as_ref()
-            .is_some_and(|a| self.focused_row() != Some(a.0))
-        {
             self.actions.activating = None;
+            self.actions.asked = None;
         }
     }
 
     /// Drops an Activate still waiting on the row's availability (Cancel).
     pub(crate) fn cancel_activate(&mut self) {
         self.actions.activating = None;
+        self.actions.release();
     }
 }

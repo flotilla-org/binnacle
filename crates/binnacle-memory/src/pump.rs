@@ -1,7 +1,7 @@
 use binnacle_core::{
     ActionOrigin, Availability, Axis, ChangeNotice, Distinct, DistinctQuery, Effect, FindDirection,
-    FindMatch, FindQuery, Grid, Key, Located, Position, RowAction, Stamped, Support, TextSupport,
-    Totals, ViewSpec,
+    FindMatch, FindQuery, Grid, Key, Located, Position, Stamped, Support, TextSupport, Totals,
+    ViewSpec,
 };
 
 /// A Table Source's answer to a requested View Spec: the spec it now applies
@@ -141,14 +141,8 @@ pub trait PumpSource {
         Err("These can't be moved".into())
     }
 
-    /// The table's Row Actions, for the host to declare with
-    /// [`Grid::set_row_actions`] as [`ActionOrigin::Source`]'s. The default
-    /// has none.
-    fn action_catalogue(&mut self) -> Vec<RowAction> {
-        Vec::new()
-    }
-
-    /// Each action of the catalogue the row with `row` takes, with its
+    /// Each action of the Row Action catalogue the host declared as
+    /// [`ActionOrigin::Source`]'s that the row with `row` takes, with its
     /// availability, leaving out those it doesn't take. [`pump`] asks only
     /// for the rows a `RowActionsRequested` names. The default gives none.
     fn row_actions(&mut self, _row: Key) -> Vec<(String, Availability)> {
