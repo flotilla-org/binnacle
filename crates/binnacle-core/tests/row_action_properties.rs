@@ -290,7 +290,7 @@ fn the_menu_acts_on_the_picks_the_view_shows_else_the_focused_row(tc: TestCase) 
         .collect();
     assert_eq!(
         asked,
-        [targets.clone()],
+        std::slice::from_ref(&targets),
         "availability is asked for the targets"
     );
     for &row in &targets {
