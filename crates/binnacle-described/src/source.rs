@@ -806,21 +806,23 @@ impl DescribedSource {
         (group_by_presentation(self.row_facets(row)).into_iter())
             .map(|group| {
                 let first = group.routes[0].facet;
-                let index = facets.iter().position(|f| std::ptr::eq(f, first));
-                let id = facet_action_id(group.presentation, index.unwrap_or_default());
+                let index = (facets.iter().position(|f| std::ptr::eq(f, first)))
+                    .expect("a row's Facets are the schema's");
+                let id = facet_action_id(group.presentation, index);
                 (id, group)
             })
             .collect()
     }
 
     /// What opening `route` on row `row` takes: the row it is a Facet of,
-    /// else the row's own subject, and its opening with each value as text.
+    /// else the row's own subject, and its opening with each value as text
+    /// (a value that reads as none is left out).
     fn facet_route(&self, row: Key, route: RowFacet<'_>) -> FacetRoute {
         let subject = match &route.of {
             Some(of) => Some(FacetSubject::Related {
                 resource: of.resource().map(String::from),
-                fields: (of.key.reference_fields.iter().cloned())
-                    .zip(of.values.iter().map(|v| facet::text(v).unwrap_or_default()))
+                fields: (of.key.reference_fields.iter().zip(&of.values))
+                    .filter_map(|(field, value)| Some((field.clone(), facet::text(value)?)))
                     .collect(),
             }),
             None => (self.row_subject(row)).map(|a| FacetSubject::Address(a.into())),
