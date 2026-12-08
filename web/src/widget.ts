@@ -397,6 +397,10 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
   /** The column levels the column band was last given rows for, as `fitColumnTiers` names them; empty out of header form. */
   private fittedColumnTiers = "";
   private last: Snapshot | null = null;
+  /** The drawn rows' Action Marks, read once a frame. */
+  private frameMarks: Map<bigint, ActionMark> | null = null;
+  /** Whether the widget set its element's `title`, the hovered Failed row's reason. */
+  private titled = false;
   private readonly selectionEvents: (s: Snapshot) => void;
   private readonly cleanup: (() => void)[] = [];
   private raf = 0;
@@ -459,7 +463,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
     const renderer = options.renderer ?? options.source.renderer;
     if (renderer) this.painter.renderer = renderer as RendererChoice<unknown, unknown, unknown>;
     this.painter.motion = !this.still.matches;
-    this.painter.actionMarks = () => readActionMarks(this.grid.action_marks());
+    this.painter.actionMarks = () => (this.frameMarks ??= readActionMarks(this.grid.action_marks()));
     this.painter.element.setAttribute("aria-hidden", "true");
     this.layer.append(this.painter.element);
     this.sizer.append(this.layer);
@@ -1826,6 +1830,7 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
       this.force = true;
     }
     this.painter.empty = this.options.source.emptyMessage?.() ?? this.empty;
+    this.frameMarks = null;
     const { snapshot, painted, again } = runFrame(this.parts, this.force || this.repaint);
     this.force = false;
     this.repaint = again;
@@ -2125,7 +2130,8 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
     };
     const tip = failed(hovered?.key);
     if (tip) this.element.title = `Failed: ${tip}`;
-    else this.element.removeAttribute("title");
+    else if (this.titled) this.element.removeAttribute("title");
+    this.titled = tip !== null;
     if (!isRowMenu(menu) || !r) return this.rowActionMenu.draw(null, { top: 0, bottom: 0, left: 0 }, this.menuColors());
     this.rowActionMenu.draw(menu, { top: r.y, bottom: r.y + r.height, left: s.cols.header }, this.menuColors(), failed(menu.row));
   }

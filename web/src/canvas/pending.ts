@@ -27,6 +27,8 @@ export interface PendingMarks {
   acting(key: bigint | null, now: number): boolean;
   /** Whether any mark is pending: another frame is wanted to draw it, or to pulse it. */
   readonly waiting: boolean;
+  /** Whether a mark still waits out its delay at `now`: with motion reduced, frames are wanted only until it draws. */
+  delayed(now: number): boolean;
 }
 
 export function createPendingMarks(): PendingMarks {
@@ -49,6 +51,7 @@ export function createPendingMarks(): PendingMarks {
     get waiting() {
       return since.size > 0 || actions.size > 0;
     },
+    delayed: (now) => [...since.values(), ...actions.values()].some((t) => now - t < MARK_DELAY),
   };
 }
 

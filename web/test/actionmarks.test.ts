@@ -49,6 +49,10 @@ test("a pending mark paints its progress once it has held 150 ms, a failed one i
     { text: "2 of 5", fill: light.loading },
     { text: "!", fill: light.error },
   ]);
+  // Held still, a drawn mark wants no more frames.
+  painter.motion = false;
+  expect(paint(1000 + MARK_DELAY).again).toBe(false);
+  painter.motion = true;
   h.grid.set_action_mark(1n, null);
   h.grid.set_action_mark(3n, null);
   expect(paint(2000)).toEqual({ again: false, marks: [] });

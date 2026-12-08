@@ -141,8 +141,9 @@ export function createCanvasPainter(theme: Theme): CanvasPainter {
       drop = s.dropIndicator ?? drop;
       paintRefusal(p, drop);
       const pending = painter.motion && (pulsing || shimmering(s));
-      // A toggled or acting mark needs frames until it draws pending, then to pulse.
-      return body.again || painter.flashes.sweep(p.now) || pending || marks.waiting;
+      // A toggled or acting mark needs frames until it draws pending, then to pulse; held still, only until it draws.
+      const marking = painter.motion ? marks.waiting : marks.delayed(now);
+      return body.again || painter.flashes.sweep(p.now) || pending || marking;
     },
   };
   return painter;

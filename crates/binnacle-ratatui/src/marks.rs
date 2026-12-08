@@ -2,7 +2,7 @@
 //! pending, so a toggle or an action the Table Source answers fast never
 //! flickers, and where a click toggles a group.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use binnacle_core::{ActionMark, Axis, HeaderSpan, ItemKind, Key, OpenState, Snapshot};
@@ -16,7 +16,8 @@ pub const MARK_DELAY: Duration = Duration::from_millis(150);
 /// frame, with the time it passes [`render_with`](crate::render_with) in
 /// its [`RenderContext`](crate::RenderContext), and hands it over with
 /// [`RenderContext::marks`](crate::RenderContext::marks). Without it no
-/// mark draws pending.
+/// mark draws pending. A row's mark is timed only while the row is drawn,
+/// so one scrolled out and back waits its delay again.
 #[derive(Clone, Debug, Default)]
 pub struct PendingMarks {
     since: HashMap<Key, Duration>,
@@ -41,7 +42,7 @@ impl PendingMarks {
             self.since.entry(key).or_insert(now);
         }
         let acting = |k: &Key| matches!(snapshot.action_mark(*k), Some(ActionMark::Pending { .. }));
-        let rows: Vec<Key> = (snapshot.drawn(Axis::Rows))
+        let rows: HashSet<Key> = (snapshot.drawn(Axis::Rows))
             .filter_map(|i| i.key)
             .filter(acting)
             .collect();
