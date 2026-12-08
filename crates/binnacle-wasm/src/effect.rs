@@ -2,13 +2,13 @@
 //! (a `bigint` in JS), Positions and generations as `f64`, axes and
 //! directions as strings. `web/src/effects.ts` holds the matching union.
 
+use std::collections::BTreeMap;
+
 use binnacle_core::{
     Axis, Comparison, Condition, ConditionKind, Edge, Effect, FacetOpening, FacetSubject,
     FilterSpec, FindDirection, FindMatch, FindQuery, Key, Scalar, Searched, SortColumn,
     SortDirection, SortSpec, Stamped, TextQuery, Value, ViewEdit, ViewSpec,
 };
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::grouping::{WireAggregateValue, WireDepth, WireForm, WireGrouping};

@@ -208,9 +208,9 @@ pub fn answer_move(
 /// `Locate` with `located`, `MoveRequested` as [`answer_move`] does, and
 /// `FindStepRequested` with `find_stepped` (`find_stepped_within` where
 /// the match has ancestors), and `RowActionsRequested` with the Table
-/// Source's part through `facet_routes_answered` and `row_actions_answered` (the host answers its own
-/// part, from `seen`). Answers can queue more Effects,
-/// which the same loop drains. Movability is declared from
+/// Source's part through `facet_routes_answered` and
+/// `row_actions_answered` (the host answers its own part, from `seen`).
+/// Answers can queue more Effects, which the same loop drains. Movability is declared from
 /// [`PumpSource::movable`] before draining and after each answer. `seen`
 /// gets every Effect drained, in order, after the pump has answered it.
 pub fn pump(

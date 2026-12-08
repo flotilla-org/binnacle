@@ -783,25 +783,17 @@ impl DescribedSource {
             .collect()
     }
 
-    /// One Open Row Action for each presentation the schema's Facets name,
-    /// and one for each Facet naming none, in the order of their first
-    /// Facet: labelled by the first of its Facets with a label, else by
-    /// the presentation, else by the recipe.
+    /// An Open Row Action for each of the schema's Facets, labelled by its
+    /// label, else its presentation, else its recipe. Facets naming one
+    /// presentation share an id, so the first of them stands for it.
     fn facet_actions(&self) -> Vec<RowAction> {
         let facets = self.schema.as_ref().map_or(&[][..], |s| &s.facets);
-        let mut groups: Vec<(String, Vec<&Facet>)> = Vec::new();
-        for (index, facet) in facets.iter().enumerate() {
-            let id = facet_action_id(facet.presentation.as_deref(), index);
-            match groups.iter_mut().find(|(g, _)| *g == id) {
-                Some((_, routes)) => routes.push(facet),
-                None => groups.push((id, vec![facet])),
-            }
-        }
-        (groups.into_iter())
-            .map(|(id, routes)| {
-                let label = (routes.iter().find_map(|f| f.label.clone()))
-                    .or_else(|| routes[0].presentation.clone())
-                    .unwrap_or_else(|| routes[0].recipe.clone());
+        (facets.iter().enumerate())
+            .map(|(index, facet)| {
+                let id = facet_action_id(facet.presentation.as_deref(), index);
+                let label = (facet.label.clone())
+                    .or_else(|| facet.presentation.clone())
+                    .unwrap_or_else(|| facet.recipe.clone());
                 RowAction::open(id, label)
             })
             .collect()
