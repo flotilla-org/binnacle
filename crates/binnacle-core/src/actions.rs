@@ -514,12 +514,14 @@ impl Grid {
 
     /// Sets the Action Mark of the row with `row`, or clears it (`None`).
     /// The Grid keeps it by Key, through sorts, filters and Resyncs, until
-    /// the Table Source clears it; it never clears one itself.
+    /// the Table Source clears it; it never clears one itself, so the source
+    /// clears the marks of rows it removes for good.
     pub fn set_action_mark(&mut self, row: Key, mark: Option<ActionMark>) {
         let changed = match mark {
             Some(mark) => self.actions.marks.insert(row, mark.clone()) != Some(mark),
             None => self.actions.marks.remove(&row).is_some(),
         };
+        // A mark changes how rows draw, not where: as with picks.
         self.pending_damage.selection |= changed;
     }
 

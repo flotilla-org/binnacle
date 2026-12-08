@@ -121,7 +121,8 @@ pub enum Effect {
     ActionInvoked { action: String, rows: Vec<Key> },
     /// The user dismissed the Failed Action Mark of the row with `row`
     /// (Cancel on the row with nothing else to end): the Table Source
-    /// clears it with [`crate::Grid::set_action_mark`].
+    /// clears it with [`crate::Grid::set_action_mark`]. Each Cancel until
+    /// then emits another, so clearing must take a repeat.
     ActionMarkDismissed { row: Key },
 }
 
