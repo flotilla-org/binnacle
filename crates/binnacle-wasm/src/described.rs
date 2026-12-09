@@ -840,46 +840,6 @@ impl Fed {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_distinct_answer_goes_out_as_typescript_reads_it() {
-        let d = Distinct {
-            values: vec![binnacle_core::DistinctValue {
-                text: "a".into(),
-                count: Some(2),
-            }],
-            blanks: Some(Blanks::Uncounted),
-            partial: false,
-            narrowed: true,
-        };
-        let json = serde_json::to_value(WireDistinct::from(d)).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({
-                "values": [{ "text": "a", "count": 2.0 }],
-                "blanks": true,
-                "partial": false,
-                "narrowed": true,
-            })
-        );
-    }
-
-    #[test]
-    fn a_distinct_query_reads_its_narrowing_filter() {
-        let q: WireDistinctQuery = serde_json::from_value(serde_json::json!({
-            "search": "x",
-            "limit": 50,
-            "narrow": { "quick": null, "conditions": [] },
-        }))
-        .unwrap();
-        assert_eq!((q.search.as_str(), q.limit), ("x", 50.0));
-        assert!(q.narrow.quick.is_none());
-    }
-}
-
 /// A server's verbs catalogue, shared by the described sources it is set
 /// on. Its host opens each watch `pollRequest` asks for and feeds each
 /// stream back by table, then declares each source again.
@@ -946,5 +906,45 @@ impl WebVerbs {
             self.verbs.receive(table, message);
         }
         self.verbs.ended(table);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_distinct_answer_goes_out_as_typescript_reads_it() {
+        let d = Distinct {
+            values: vec![binnacle_core::DistinctValue {
+                text: "a".into(),
+                count: Some(2),
+            }],
+            blanks: Some(Blanks::Uncounted),
+            partial: false,
+            narrowed: true,
+        };
+        let json = serde_json::to_value(WireDistinct::from(d)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "values": [{ "text": "a", "count": 2.0 }],
+                "blanks": true,
+                "partial": false,
+                "narrowed": true,
+            })
+        );
+    }
+
+    #[test]
+    fn a_distinct_query_reads_its_narrowing_filter() {
+        let q: WireDistinctQuery = serde_json::from_value(serde_json::json!({
+            "search": "x",
+            "limit": 50,
+            "narrow": { "quick": null, "conditions": [] },
+        }))
+        .unwrap();
+        assert_eq!((q.search.as_str(), q.limit), ("x", 50.0));
+        assert!(q.narrow.quick.is_none());
     }
 }

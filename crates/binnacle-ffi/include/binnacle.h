@@ -2641,7 +2641,8 @@ void binnacle_verbs_free(BinnacleVerbs *verbs);
  * one, 0 when none waits. */
 int binnacle_verbs_poll_request(BinnacleVerbs *verbs, BinnacleWatchRequest *out);
 
-/* Feeds one message of table's stream (the table of the watch it came on). */
+/* Feeds one message of table's stream (the table of the watch it came on). A
+ * message that does not decode returns 0 and changes nothing; the stream goes on. */
 int binnacle_verbs_receive(BinnacleVerbs *verbs, BinnacleText table, uint32_t encoding,
                            const uint8_t *bytes, size_t len);
 
