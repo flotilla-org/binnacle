@@ -1719,3 +1719,37 @@ fn binnacle_tables_live_runs_a_destructive_verb_from_the_row_menu() {
     let body: serde_json::Value = serde_json::from_slice(&posted[0].body).unwrap();
     assert_eq!(body["subjects"], json!(["convoy:alpha"]));
 }
+
+#[test]
+fn a_verbs_result_or_an_opening_says_one_line_on_the_status_line() {
+    use binnacle_core::{Effect, FacetOpening, FacetSubject, Grid};
+    let said = |effect: Effect| {
+        let mut notes = feed::Notes::default();
+        let mut grid = Grid::new(
+            binnacle_core::AxisConfig::new(0, 1.0),
+            binnacle_core::AxisConfig::new(0, 1.0),
+        );
+        feed::act(&mut crews(), &mut grid, vec![effect], &mut notes);
+        notes.line()
+    };
+    let result = Effect::ActionResult {
+        action: "convoy.look".into(),
+        invocation: "i1".into(),
+        subject: "convoy:a".into(),
+        result: "{\"held\":\n 3}".into(),
+    };
+    assert_eq!(
+        said(result).as_deref(),
+        Some(r#"convoy.look convoy:a: {"held": 3}"#)
+    );
+    let opened = Effect::Opened {
+        subject: "convoy:a2".into(),
+    };
+    assert_eq!(said(opened).as_deref(), Some("opened convoy:a2"));
+    let facet = Effect::FacetOpened {
+        subject: Some(FacetSubject::Address("agent:s1".into())),
+        presentation: Some("terminal".into()),
+        opening: FacetOpening::Command(vec!["true".into()]),
+    };
+    assert_eq!(said(facet).as_deref(), Some("open terminal of agent:s1"));
+}
