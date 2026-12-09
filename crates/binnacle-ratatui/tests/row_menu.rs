@@ -373,6 +373,11 @@ fn the_form_draws_inline_and_takes_text_choices_and_enter() {
     for c in "dock".chars() {
         t.press(KeyCode::Char(c));
     }
+    let chord = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+    assert!(
+        row_menu_key(&mut t.grid, &chord),
+        "the form holds a chord, typing nothing"
+    );
     t.press(KeyCode::Backspace);
     assert!(t.press(KeyCode::Enter));
     let values: Vec<_> = (t.effects.drain(..))

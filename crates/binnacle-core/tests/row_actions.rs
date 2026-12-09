@@ -695,6 +695,33 @@ fn the_form_comes_before_the_prompt_and_its_values_go_to_every_target() {
 }
 
 #[test]
+fn a_form_with_no_prompt_runs_on_the_targets_still_picked_once_submitted() {
+    let catalogue = vec![
+        RowAction::invoke("note", "Note")
+            .picks(Picks::Each)
+            .param(ActionParam::new("text", "Text", ParamType::Text)),
+    ];
+    let mut s = table(catalogue, Rc::new(|_| available(&["note"])));
+    s.input(|g| {
+        for k in [1, 3, 4] {
+            g.pick(Axis::Rows, Key(k));
+        }
+        g.action(Action::OpenRowMenu);
+    });
+    s.frame(V);
+    s.input(|g| {
+        g.choose_row_action(0);
+        g.unpick(Axis::Rows, Key(3));
+        g.submit_params();
+    });
+    let effects = s.effects();
+    assert_eq!(
+        invoked(&effects),
+        [(String::from("note"), vec![Key(1), Key(4)])]
+    );
+}
+
+#[test]
 fn a_subject_parameter_greys_the_action_with_needs_a_picker() {
     let catalogue = vec![
         RowAction::invoke("assign", "Assign").param(ActionParam::new(

@@ -448,11 +448,14 @@ fn the_form_opens_with_the_defaults_and_submits_only_values_of_each_type(tc: Tes
     }
     while grid.poll_effect().is_some() {}
     grid.action(Action::Activate);
+    // Submitted, it asks its target again first.
+    answer(&mut grid, &entries);
     let checked: Result<Vec<_>, ()> = (action.params.iter().zip(&texts))
         .map(|(p, t)| Ok(value(p, t)?.map(|v| (p.name.clone(), v))))
         .collect();
     let invoked: Vec<Effect> = std::iter::from_fn(|| grid.poll_effect())
         .map(|s| s.effect)
+        .filter(|e| !matches!(e, Effect::RowActionsRequested { .. }))
         .collect();
     match checked {
         Ok(values) => {

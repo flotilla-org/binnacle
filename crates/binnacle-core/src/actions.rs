@@ -141,6 +141,8 @@ impl RowAction {
         self
     }
 
+    /// Adds `param` to its form, after those before. Names are unique:
+    /// `ActionInvoked` gives each value by its name.
     pub fn param(mut self, param: ActionParam) -> Self {
         self.params.push(param);
         self
@@ -831,46 +833,35 @@ impl Grid {
         self.close_menu();
     }
 
-    /// Runs action `id` of `origin` on `targets`, opening its form first if
-    /// it has parameters, with each field's default filled.
+    /// Runs action `id` of `origin` on `targets`: opens its form first if
+    /// it has parameters, with each field's default filled, else its
+    /// Confirming prompt if it has a confirm template.
     fn run(&mut self, origin: ActionOrigin, id: String, targets: Vec<Key>) {
-        let params = (self.actions.find(origin, &id)).map_or(&[][..], |a| &a.params);
-        if params.is_empty() {
-            return self.proceed(origin, id, targets, Vec::new());
-        }
-        let fields = (params.iter())
-            .map(|p| p.default.clone().unwrap_or_default())
-            .collect();
-        self.actions.form = Some(Filling {
-            origin,
-            id,
-            targets,
-            fields,
-            field: 0,
-        });
+        let Some(action) = self.actions.find(origin, &id) else {
+            return;
+        };
         self.pending_damage.selection = true;
-    }
-
-    /// Runs action `id` of `origin` on `targets` with `values`, or opens the
-    /// Confirming prompt first if it has a confirm template.
-    fn proceed(
-        &mut self,
-        origin: ActionOrigin,
-        id: String,
-        targets: Vec<Key>,
-        values: Vec<(String, ParamValue)>,
-    ) {
-        if (self.actions.find(origin, &id)).is_some_and(|a| a.confirm.is_some()) {
+        if !action.params.is_empty() {
+            let fields = (action.params.iter())
+                .map(|p| p.default.clone().unwrap_or_default())
+                .collect();
+            self.actions.form = Some(Filling {
+                origin,
+                id,
+                targets,
+                fields,
+                field: 0,
+            });
+        } else if action.confirm.is_some() {
             self.actions.confirming = Some(Confirming {
                 origin,
                 id,
                 targets,
-                values,
+                values: Vec::new(),
                 confirmed: false,
             });
-            self.pending_damage.selection = true;
         } else {
-            let effect = self.run_effect(id, targets, values);
+            let effect = self.run_effect(id, targets, Vec::new());
             self.push(effect);
         }
     }
@@ -886,8 +877,9 @@ impl Grid {
 
     /// Submits the open form once every field holds a value of its
     /// parameter's type (or is empty and not required): the action goes on
-    /// to its Confirming prompt, else runs, with the values, the same for
-    /// every target. Nothing happens otherwise.
+    /// to its Confirming prompt, else runs, as a confirmed action does, on
+    /// its targets still available and still picks the view shows, with
+    /// the values, the same for every target. Nothing happens otherwise.
     pub fn submit_params(&mut self) {
         let Some(form) = &self.actions.form else {
             return;
@@ -903,11 +895,21 @@ impl Grid {
                 Err(_) => return,
             }
         }
+        let confirmed = action.confirm.is_none();
         let Some(form) = self.actions.form.take() else {
             return;
         };
         self.pending_damage.selection = true;
-        self.proceed(form.origin, form.id, form.targets, values);
+        self.actions.confirming = Some(Confirming {
+            origin: form.origin,
+            id: form.id,
+            targets: form.targets,
+            values,
+            confirmed: false,
+        });
+        if confirmed {
+            self.look_again();
+        }
     }
 
     /// Answers the Confirming prompt: yes asks for its targets'
@@ -924,6 +926,12 @@ impl Grid {
             self.actions.confirming = None;
             return;
         }
+        self.look_again();
+    }
+
+    /// Confirms the Confirming action and asks for its targets'
+    /// availability again, to run once every origin has answered.
+    fn look_again(&mut self) {
         let Some(c) = self.actions.confirming.as_mut() else {
             return;
         };

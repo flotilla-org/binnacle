@@ -20,7 +20,7 @@ use binnacle_core::{
     Key, ParamType, Position, Snapshot, VALUES_FIELD,
 };
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
@@ -1212,8 +1212,9 @@ pub fn row_menu_key(grid: &mut Grid, event: &KeyEvent) -> bool {
             };
             choices[next as usize].clone()
         };
+        let chord = KeyModifiers::CONTROL | KeyModifiers::ALT;
         let filled = match event.code {
-            KeyCode::Char(c) => {
+            KeyCode::Char(c) if !event.modifiers.intersects(chord) => {
                 text.push(c);
                 Some(text)
             }
