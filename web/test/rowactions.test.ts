@@ -170,6 +170,8 @@ test("the form crosses with its parameters, and its typed values come back with 
   h.grid.fill_param(0, "2.5");
   h.grid.fill_param(2, "high");
   h.grid.submit_params();
+  // With no prompt it runs as a confirmed action does, its target asked again.
+  h.grid.row_actions_answered(ORIGIN_CODE.source, 1n, { hold: { type: "available" } });
   const invoked = effects(h).filter((e) => e.type === "ActionInvoked");
   expect(invoked).toEqual([
     {
