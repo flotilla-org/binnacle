@@ -370,21 +370,25 @@ fn live_changes_while_full_screen_show_and_stay_inline() {
     let calls = Rc::new(RefCell::new(0));
     let counted = Rc::clone(&calls);
     // A row comes on the third frame, the second full screen.
-    let live = Box::new(move |source: &mut DescribedSource| {
-        *counted.borrow_mut() += 1;
-        if *counted.borrow() != 3 {
-            return Some(Vec::new());
-        }
-        let row = [("name".to_owned(), Wire::Text("alfa-zulu".into()))].into();
-        let upsert = Message::Upsert {
-            key: vec![Wire::Text("alfa-zulu".into())],
-            row,
-        };
-        match source.receive(upsert) {
-            Received::Applied(notices) => Some(notices),
-            other => panic!("{other:?}"),
-        }
-    });
+    let live = Box::new(
+        move |source: &mut DescribedSource,
+              _: &mut binnacle_core::Grid,
+              _: Vec<binnacle_core::Effect>| {
+            *counted.borrow_mut() += 1;
+            if *counted.borrow() != 3 {
+                return Some(Vec::new());
+            }
+            let row = [("name".to_owned(), Wire::Text("alfa-zulu".into()))].into();
+            let upsert = Message::Upsert {
+                key: vec![Wire::Text("alfa-zulu".into())],
+                row,
+            };
+            match source.receive(upsert) {
+                Received::Applied(notices) => Some(notices),
+                other => panic!("{other:?}"),
+            }
+        },
+    );
     let options = InlineOptions {
         live: Some(live),
         ..InlineOptions::default()
