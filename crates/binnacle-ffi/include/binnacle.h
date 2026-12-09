@@ -2285,7 +2285,9 @@ typedef struct BinnacleDescribedSource BinnacleDescribedSource;
  * INVOKE_VERB: POST body (JSON) to target, then feed the status and body
  * back with binnacle_described_source_verb_answered, or call
  * binnacle_described_source_verb_lost if no answer came. FOLLOW_COMMAND: GET
- * target, fed back the same way. Both name their run by invocation. */
+ * target, fed back the same way; the source asks again while a subject waits,
+ * so pace these reads and give up with binnacle_described_source_verb_lost.
+ * Both name their run by invocation. */
 #define BINNACLE_REQUEST_OTHER 0
 #define BINNACLE_REQUEST_OPEN_WATCH 1
 #define BINNACLE_REQUEST_INVOKE_VERB 2

@@ -73,6 +73,16 @@ fn request(request: Option<HostRequest>) -> JsValue {
     }
 }
 
+/// Random bytes from `Math.random`: std's keys repeat on every page load.
+fn js_random() -> [u8; 16] {
+    let mut random = [0; 16];
+    for bytes in random.chunks_mut(4) {
+        let word = (js_sys::Math::random() * 4_294_967_296.0) as u32;
+        bytes.copy_from_slice(&word.to_le_bytes());
+    }
+    random
+}
+
 /// A parameter's value as `ActionInvoked` gives it.
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -412,7 +422,7 @@ impl WebDescribed {
             return Err(JsError::new("a described table needs a namespace"));
         }
         let scope = (wheres.into_iter()).fold(Scope::new(namespace), Scope::with_where);
-        let source = DescribedSource::new(table, scope).zone(JsZone(zone));
+        let source = (DescribedSource::new(table, scope).zone(JsZone(zone))).random(js_random);
         Ok(WebDescribed {
             source,
             decoder: None,

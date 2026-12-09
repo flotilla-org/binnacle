@@ -338,6 +338,8 @@ pub struct DescribedSource {
     verbs: Option<Verbs>,
     /// The verbs run whose outcomes have not all come.
     running: Vec<Running>,
+    /// The random bytes of each invocation id.
+    random: fn() -> [u8; 16],
 }
 
 /// A verb's run waiting on its subjects' outcomes.
@@ -386,6 +388,7 @@ impl DescribedSource {
             mismatches: 0,
             verbs: None,
             running: Vec::new(),
+            random: std_random,
         };
         source.open_watch();
         source
@@ -402,6 +405,13 @@ impl DescribedSource {
     /// does; [`DescribedSource::declare`] offers them.
     pub fn set_verbs(&mut self, verbs: Verbs) {
         self.verbs = Some(verbs);
+    }
+
+    /// This source drawing each invocation id's random bytes from `random`,
+    /// where std's per-process keys repeat from run to run (on wasm).
+    pub fn random(mut self, random: fn() -> [u8; 16]) -> DescribedSource {
+        self.random = random;
+        self
     }
 
     /// This source with its dates' Stable Text (what filters and find
@@ -763,7 +773,7 @@ impl DescribedSource {
                 grid.set_action_mark(row, Some(ActionMark::Pending { progress: None }));
             }
         }
-        let invocation = invocation_id();
+        let invocation = rigging_verbs::wire::new_invocation_id((self.random)());
         let params = (values.iter())
             .map(|(name, value)| (name.clone(), param_json(value)))
             .collect();
@@ -2048,8 +2058,8 @@ fn param_json(value: &ParamValue) -> serde_json::Value {
     }
 }
 
-/// A new invocation id from std's per-process random keys.
-fn invocation_id() -> String {
+/// Random bytes from std's per-process keys.
+fn std_random() -> [u8; 16] {
     use std::hash::{BuildHasher, Hasher, RandomState};
     let state = RandomState::new();
     let mut random = [0; 16];
@@ -2058,5 +2068,5 @@ fn invocation_id() -> String {
         hasher.write_usize(half);
         bytes.copy_from_slice(&hasher.finish().to_le_bytes());
     }
-    rigging_verbs::wire::new_invocation_id(random)
+    random
 }

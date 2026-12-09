@@ -750,12 +750,15 @@ static BinnacleEffect next_effect(BinnacleDescribedSource *src, BinnacleGrid *gr
   return e;
 }
 
-/* The source's next verb request, answered with status and body. */
+/* The source's next verb request, posting sent (unless NULL), answered with
+ * status and body. */
 static void answer_verb(BinnacleDescribedSource *src, BinnacleGrid *grid, uint32_t kind,
-                        const char *target, uint32_t status, const char *body) {
+                        const char *target, const char *sent, uint32_t status,
+                        const char *body) {
   BinnacleWatchRequest request;
   CHECK(binnacle_described_source_poll_request(src, &request));
   CHECK(request.kind == kind && text_is(request.target, target));
+  CHECK(sent == NULL || has(request.body, sent));
   char invocation[64];
   CHECK(request.invocation.len < sizeof invocation);
   memcpy(invocation, request.invocation.data, request.invocation.len);
@@ -881,7 +884,8 @@ static void row_actions(void) {
   CHECK(taken);
   BinnacleText said;
   CHECK(mark_of(grid, row, &said) == BINNACLE_MARK_PENDING);
-  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.abandon", 200,
+  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.abandon",
+              "\"params\":{\"reason\":\"stale\"}", 200,
               "{\"invocation\":\"i\",\"outcomes\":[{\"subject\":\"convoy:a\",\"status\":\"done\"}]}");
   CHECK(mark_of(grid, row, &said) == BINNACLE_MARK_NONE);
 
@@ -893,9 +897,9 @@ static void row_actions(void) {
   /* Split, followed through its command to the subject it made. */
   CHECK(binnacle_described_source_invoke(src, grid, ctext("convoy.split"), &row, 1, ctext("{}"),
                                          &taken));
-  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.split", 202,
+  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.split", NULL, 202,
               "{\"invocation\":\"i\",\"command\":\"c1\"}");
-  answer_verb(src, grid, BINNACLE_REQUEST_FOLLOW_COMMAND, "/v1/commands/c1", 200,
+  answer_verb(src, grid, BINNACLE_REQUEST_FOLLOW_COMMAND, "/v1/commands/c1", NULL, 200,
               "{\"invocation\":\"i\",\"outcomes\":[{\"subject\":\"convoy:a\",\"status\":\"done\","
               "\"result\":\"convoy:a2\"}]}");
   e = next_effect(src, grid, BINNACLE_EFFECT_OPENED);
@@ -904,7 +908,7 @@ static void row_actions(void) {
   /* A refusal marks the row failed with why; a lost answer too. */
   CHECK(binnacle_described_source_invoke(src, grid, ctext("convoy.abandon"), &row, 1,
                                          ctext("{\"reason\":\"x\"}"), &taken));
-  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.abandon", 200,
+  answer_verb(src, grid, BINNACLE_REQUEST_INVOKE_VERB, "/verbs/convoy.abandon", NULL, 200,
               "{\"invocation\":\"i\",\"outcomes\":[{\"subject\":\"convoy:a\","
               "\"status\":\"refused\",\"reason\":\"policy\"}]}");
   CHECK(mark_of(grid, row, &said) == BINNACLE_MARK_FAILED && text_is(said, "policy"));
