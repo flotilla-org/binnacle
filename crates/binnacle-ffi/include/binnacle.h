@@ -2175,7 +2175,9 @@ typedef struct {
 
 /* Fills out with the text of row's cell in the column named column and
  * returns 1, or returns 0 for none; the text need only stay valid until it
- * returns. */
+ * returns. Text that is not UTF-8 counts as none. It must not call any
+ * binnacle_grid_* function on the same grid, and must return normally: no
+ * longjmp or exception through it. */
 typedef int (*BinnacleCellText)(void *context, uint64_t row, BinnacleText column,
                                 BinnacleText *out);
 
@@ -2200,8 +2202,9 @@ int binnacle_grid_choose_row_action(BinnacleGrid *grid, size_t index);
 int binnacle_grid_close_row_menu(BinnacleGrid *grid);
 
 /* The Confirming prompt: *open 0 when none is asking, else 1 and out filled,
- * its lines filled from cell (NULL leaves each {column} as written), valid
- * until the next binnacle_grid_row_confirm. */
+ * its lines filled from cell (NULL leaves each {column} as written, as does a
+ * cell with none), valid until the next binnacle_grid_row_confirm. cell runs
+ * inside this call, so it must not call back into grid. */
 int binnacle_grid_row_confirm(BinnacleGrid *grid, BinnacleCellText cell, void *context,
                               uint32_t *open, BinnacleRowConfirm *out);
 

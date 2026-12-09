@@ -141,7 +141,8 @@ pub struct BinnacleRowForm {
 
 /// Fills `out` with the text of `row`'s cell in the column named `column`
 /// and returns 1, or returns 0 if it has none. The text need only stay
-/// valid until the call it answers returns.
+/// valid until the call it answers returns; text that is not UTF-8 counts
+/// as none. It must not call back into the same grid, nor unwind.
 pub type BinnacleCellText = Option<
     unsafe extern "C" fn(
         context: *mut c_void,
@@ -193,6 +194,11 @@ unsafe fn some_text(text: BinnacleText) -> Option<Option<String>> {
     // SAFETY: the caller's contract.
     let text = unsafe { text_in(text) }?;
     Some((!text.is_empty()).then(|| text.to_string()))
+}
+
+/// A C flag, `None` unless 0 or 1.
+fn flag_in(v: u32) -> Option<bool> {
+    (v <= 1).then_some(v == 1)
 }
 
 fn origin(tag: u32) -> Option<ActionOrigin> {
@@ -257,11 +263,7 @@ impl BinnacleActionParam {
             BINNACLE_PARAM_SUBJECT => ParamType::Subject,
             _ => return None,
         };
-        let required = match self.required {
-            0 | 1 => self.required == 1,
-            _ => return None,
-        };
-        let mut param = ActionParam::new(name, label, ty).required(required);
+        let mut param = ActionParam::new(name, label, ty).required(flag_in(self.required)?);
         // SAFETY: the caller's contract.
         if let Some(default) = unsafe { some_text(self.default_text) }? {
             param = param.default_text(default);
@@ -287,7 +289,6 @@ impl BinnacleRowAction {
             BINNACLE_PICKS_SET => Picks::Set,
             _ => return None,
         });
-        let flag_in = |v: u32| (v <= 1).then_some(v == 1);
         action = action
             .destructive(flag_in(self.destructive)?)
             .default_action(flag_in(self.is_default)?);
@@ -532,7 +533,7 @@ pub unsafe extern "C" fn binnacle_grid_confirm_row_action(
     // SAFETY: the caller's contract.
     unsafe {
         with_handle(grid, |h| {
-            let yes = (yes <= 1).then_some(yes == 1)?;
+            let yes = flag_in(yes)?;
             {
                 h.grid.confirm_row_action(yes);
                 Some(())
