@@ -4,8 +4,8 @@
 //! availability only for the targets (the picks the view shows, else the
 //! focused row), when the row menu opens or Activate is pressed, and never
 //! for every row. It holds the catalogue, the open menu, the parameter
-//! form and the Confirming state, and emits `ActionInvoked` for the action run, or `FacetOpened`
-//! for an Open action with a route. The Action Marks
+//! form and the Confirming state, and emits `ActionInvoked` for the action
+//! run, or `FacetOpened` for an Open action with a route. The Action Marks
 //! the Table Source sets on rows it holds by Key, so they survive sorting,
 //! filtering and Resync.
 
@@ -149,7 +149,8 @@ impl RowAction {
     }
 }
 
-/// What a parameter takes: any text, a number, `true` or `false`, one of
+/// What a parameter takes: any text (spaces count as text), a number
+/// (surrounding spaces ignored), exactly `true` or `false`, exactly one of
 /// `options`, or a subject, which no form can ask for yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParamType {
@@ -837,6 +838,7 @@ impl Grid {
     /// it has parameters, with each field's default filled, else its
     /// Confirming prompt if it has a confirm template.
     fn run(&mut self, origin: ActionOrigin, id: String, targets: Vec<Key>) {
+        // An action no catalogue holds any more runs nothing.
         let Some(action) = self.actions.find(origin, &id) else {
             return;
         };
