@@ -144,6 +144,7 @@ test("the form takes its fields' keys, checks their types, and its values follow
   await page.locator("#grid textarea").focus();
   await page.keyboard.press("x");
   await page.keyboard.press("a");
+  await expect(form(page).getByRole("textbox", { name: "Reason" })).toBeFocused();
   // Typing fills the field, not the cells or the menu.
   await page.keyboard.type("stale");
   await page.keyboard.press("Tab");
