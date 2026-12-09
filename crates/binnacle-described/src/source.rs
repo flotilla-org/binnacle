@@ -394,8 +394,14 @@ impl DescribedSource {
     /// This source with its server's verbs: each row's menu offers the
     /// verbs of its subject kind.
     pub fn verbs(mut self, verbs: Verbs) -> DescribedSource {
-        self.verbs = Some(verbs);
+        self.set_verbs(verbs);
         self
+    }
+
+    /// Gives this source its server's verbs, as [`DescribedSource::verbs`]
+    /// does; [`DescribedSource::declare`] offers them.
+    pub fn set_verbs(&mut self, verbs: Verbs) {
+        self.verbs = Some(verbs);
     }
 
     /// This source with its dates' Stable Text (what filters and find
