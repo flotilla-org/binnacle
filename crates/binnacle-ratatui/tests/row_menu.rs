@@ -352,12 +352,6 @@ fn the_form_draws_inline_and_takes_text_choices_and_enter() {
     t.grid.set_row_actions(ActionOrigin::Source, vec![hold]);
     t.press(KeyCode::Char('x'));
     t.press(KeyCode::Char('h'));
-    assert!(t.press(KeyCode::Enter), "the reason is required");
-    assert_eq!(t.invoked(), vec![]);
-    for c in "dock".chars() {
-        t.press(KeyCode::Char(c));
-    }
-    t.press(KeyCode::Backspace);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Right);
     let snapshot = t.grid.snapshot();
@@ -373,6 +367,13 @@ fn the_form_draws_inline_and_takes_text_choices_and_enter() {
     render_row_form(&snapshot, &theme, buf.area, &mut buf);
     insta::assert_snapshot!(text(&buf));
 
+    assert!(t.press(KeyCode::Enter), "the reason is required");
+    assert_eq!(t.invoked(), vec![]);
+    t.press(KeyCode::BackTab);
+    for c in "dock".chars() {
+        t.press(KeyCode::Char(c));
+    }
+    t.press(KeyCode::Backspace);
     assert!(t.press(KeyCode::Enter));
     let values: Vec<_> = (t.effects.drain(..))
         .filter_map(|e| match e {

@@ -11,6 +11,6 @@ expression: text(&buf)
 6   r5c0         r5c1         r5c2               █
                                                  █
  Hold
-   Reason*: doc
+   Reason*:   required
  > Level: high
  ↑↓ field  ←→ choose  Enter submit  Esc cancel
