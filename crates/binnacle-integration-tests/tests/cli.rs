@@ -1565,6 +1565,7 @@ enum Step {
     Confirm,
     Pending,
     Answered,
+    Cleared,
 }
 
 #[test]
@@ -1690,7 +1691,8 @@ fn binnacle_tables_live_runs_a_destructive_verb_from_the_row_menu() {
                 release.store(true, Ordering::SeqCst);
                 (Step::Answered, None)
             }
-            Step::Answered if alpha.is_some() && !marked => return None,
+            Step::Answered if alpha.is_some() && !marked => (Step::Cleared, None),
+            Step::Cleared => return None,
             other => (other, None),
         };
         *step = next;
@@ -1708,7 +1710,7 @@ fn binnacle_tables_live_runs_a_destructive_verb_from_the_row_menu() {
     );
     assert_eq!(exit.unwrap(), Exit::Left);
     let frames: Vec<String> = frames.borrow().iter().map(text).collect();
-    assert_eq!(*step.borrow(), Step::Answered, "{}", frames.last().unwrap());
+    assert_eq!(*step.borrow(), Step::Cleared, "{}", frames.last().unwrap());
     assert_eq!(failed.take(), None);
     let posted: Vec<_> = (fake.requests().into_iter())
         .filter(|r| r.method == "POST")
