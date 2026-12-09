@@ -656,6 +656,10 @@ impl Grid {
             self.actions.confirming = None;
             self.pending_damage.selection = true;
         }
+        self.close_menu();
+    }
+
+    fn close_menu(&mut self) {
         if self.actions.menu.take().is_some() {
             self.actions.release();
             self.pending_damage.selection = true;
@@ -679,8 +683,9 @@ impl Grid {
         };
         let (origin, id) = (entry.origin, entry.action.id.clone());
         let targets = self.actions.applying(origin, &id);
-        self.close_row_menu();
+        // Run while the routes asked for are held, then close only the menu.
         self.run(origin, id, targets);
+        self.close_menu();
     }
 
     /// Runs action `id` of `origin` on `targets`, or opens the Confirming
