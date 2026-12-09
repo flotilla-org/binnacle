@@ -74,6 +74,7 @@ fn request(request: Option<HostRequest>) -> JsValue {
 }
 
 /// Random bytes from `Math.random`: std's keys repeat on every page load.
+/// Fit for invocation ids, not for secrets.
 fn js_random() -> [u8; 16] {
     let mut random = [0; 16];
     for bytes in random.chunks_mut(4) {

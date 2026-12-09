@@ -217,7 +217,8 @@ uint32_t binnacle_abi_version(void);
 /* A verb's run named the subject at address text to open. */
 #define BINNACLE_EFFECT_OPENED 22
 /* What verb text's run gave: detail is a JSON object {"invocation",
- * "subject", "result"}, result as the server sent it. Show it as you like. */
+ * "subject", "result"}, result as the server sent it (a string where the text
+ * the source holds is not JSON). Show it as you like. */
 #define BINNACLE_EFFECT_ACTION_RESULT 23
 
 /* binnacle_grid_edit_ended: the host kept the new value, or threw it away. */
@@ -2285,6 +2286,7 @@ typedef struct BinnacleDescribedSource BinnacleDescribedSource;
 
 /* BinnacleWatchRequest.kind: a request this header does not know (its other
  * fields empty), or to open the rows stream and feed each message back.
+ * For the two verb kinds path and target are the same text: use target.
  * INVOKE_VERB: POST body (JSON) to target, then feed the status and body
  * back with binnacle_described_source_verb_answered, or call
  * binnacle_described_source_verb_lost if no answer came. FOLLOW_COMMAND: GET
