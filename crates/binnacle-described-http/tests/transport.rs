@@ -1170,6 +1170,7 @@ fn a_verb_retries_a_5xx_then_is_lost_and_a_follow_gives_up_in_time() {
 
     let began = Instant::now();
     let lost = loop {
+        assert!(began.elapsed() < WAIT, "never given up");
         transport.open(follow("i2", "c1"));
         match transport.recv_timeout(WAIT) {
             Some(Event::Answered { .. }) => continue,
