@@ -344,8 +344,6 @@ pub struct DescribedSource {
 struct Running {
     invocation: String,
     verb: String,
-    /// It marks its targets: it writes.
-    marks: bool,
     /// A result names a subject to open.
     opens: bool,
     /// The command a `202` named, to follow.
@@ -733,8 +731,8 @@ impl DescribedSource {
     /// `ActionInvoked` asks: an `InvokeVerb` request for the host, a new
     /// invocation id each time. A verb that writes marks each of its
     /// targets Pending until its subject's outcome comes. A row with no
-    /// subject is left out. `false` where `action` is no verb, for the host
-    /// to run.
+    /// subject is left out, and with none left nothing is sent. `false`
+    /// where `action` is no verb, for the host to run.
     pub fn invoke(
         &mut self,
         grid: &mut Grid,
@@ -751,8 +749,10 @@ impl DescribedSource {
         let waiting: Vec<(String, Key)> = (rows.iter())
             .filter_map(|&row| Some((self.row_subject(row)?.to_string(), row)))
             .collect();
-        let marks = verb.effect != rigging_verbs::Effect::Read;
-        if marks {
+        if waiting.is_empty() {
+            return true;
+        }
+        if verb.effect != rigging_verbs::Effect::Read {
             for &(_, row) in &waiting {
                 grid.set_action_mark(row, Some(ActionMark::Pending { progress: None }));
             }
@@ -771,7 +771,6 @@ impl DescribedSource {
         self.running.push(Running {
             invocation,
             verb: verb.name,
-            marks,
             opens: verb.result_subject.is_some(),
             command: None,
             waiting,
@@ -782,7 +781,7 @@ impl DescribedSource {
     /// The host's answer to an `InvokeVerb` or a `FollowCommand` of run
     /// `invocation`: HTTP `status` and its `body`. Each outcome clears its
     /// targets' marks when `done`, and marks them Failed with the reason,
-    /// error or condition otherwise; a `done` result names a subject to
+    /// error or condition otherwise, a verb that reads as well; a `done` result names a subject to
     /// open (`Opened`) where the verb has a `result_subject`, and is
     /// reported whole (`ActionResult`) otherwise. A `202` asks to follow
     /// its command, again until every subject has its outcome. Any other
@@ -817,17 +816,13 @@ impl DescribedSource {
             }
             let reason = match outcome.status {
                 Status::Done => None,
-                Status::NotApplicable => outcome.condition,
-                Status::Refused => outcome.reason,
-                Status::Failed => outcome.error,
+                Status::NotApplicable => Some(outcome.condition.unwrap_or("not applicable".into())),
+                Status::Refused => Some(outcome.reason.unwrap_or("refused".into())),
+                Status::Failed => Some(outcome.error.unwrap_or("failed".into())),
             };
-            if run.marks {
-                for &(_, row) in &done {
-                    let mark = (outcome.status != Status::Done).then(|| ActionMark::Failed {
-                        reason: reason.clone().unwrap_or_default(),
-                    });
-                    grid.set_action_mark(row, mark);
-                }
+            for &(_, row) in &done {
+                let mark = (reason.clone()).map(|reason| ActionMark::Failed { reason });
+                grid.set_action_mark(row, mark);
             }
             match (outcome.status, outcome.result) {
                 (Status::Done, Some(serde_json::Value::String(subject))) if run.opens => {
@@ -867,12 +862,9 @@ impl DescribedSource {
     }
 
     fn verb_failed(&mut self, grid: &mut Grid, at: usize, reason: String) {
-        let run = self.running.remove(at);
-        if run.marks {
-            for (_, row) in run.waiting {
-                let reason = reason.clone();
-                grid.set_action_mark(row, Some(ActionMark::Failed { reason }));
-            }
+        for (_, row) in self.running.remove(at).waiting {
+            let reason = reason.clone();
+            grid.set_action_mark(row, Some(ActionMark::Failed { reason }));
         }
     }
 

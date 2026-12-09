@@ -53,9 +53,9 @@ fn schema() -> Schema {
     .unwrap()
 }
 
-/// Convoys `a`, `c` and `d` Running and `b` Landed.
+/// Convoys `a`, `c`, `d` and `e` Running and `b` Landed.
 fn convoys() -> FakeTable {
-    let rows = ["a", "b", "c", "d"].map(|n| {
+    let rows = ["a", "b", "c", "d", "e"].map(|n| {
         let phase = if n == "b" { "Landed" } else { "Running" };
         row(n, &format!("convoy:{n}"), phase)
     });
@@ -103,6 +103,7 @@ fn server(table: FakeTable) -> Running {
                     "convoy:c" => {
                         json!({"subject": subject, "status": "refused", "reason": "policy"})
                     }
+                    "convoy:e" => json!({"subject": subject, "status": "refused"}),
                     _ => json!({"subject": subject, "status": "failed", "error": "crashed"}),
                 })
                 .collect();
@@ -377,19 +378,20 @@ fn invoking_from_the_menu_posts_the_form_and_marks_the_target_until_done() {
 }
 
 #[test]
-fn each_outcome_but_done_marks_its_target_failed_with_why() {
+fn each_outcome_but_done_marks_its_target_failed_with_why_or_its_status() {
     let (mut host, mut s, verbs) = synced(convoys());
-    invoke(&mut s, "convoy.abandon", &["a", "b", "c", "d"]);
+    invoke(&mut s, "convoy.abandon", &["a", "b", "c", "d", "e"]);
     host.run(&mut s, &verbs, |_, s| {
-        mark(s, "d").is_some_and(|m| m != ActionMark::Pending { progress: None })
+        mark(s, "e").is_some_and(|m| m != ActionMark::Pending { progress: None })
     });
     assert_eq!(
-        ["a", "b", "c", "d"].map(|n| mark(&mut s, n)),
+        ["a", "b", "c", "d", "e"].map(|n| mark(&mut s, n)),
         [
             None,
             failed(".status.phase != Landed"),
             failed("policy"),
-            failed("crashed")
+            failed("crashed"),
+            failed("refused"),
         ]
     );
 }
@@ -415,7 +417,7 @@ fn a_202_is_followed_through_its_command_until_the_result_names_a_subject_to_ope
 }
 
 #[test]
-fn a_result_naming_no_subject_is_reported_whole_and_a_read_verb_marks_nothing() {
+fn a_result_naming_no_subject_is_reported_whole_and_a_read_verb_marks_only_a_failure() {
     let (mut host, mut s, verbs) = synced(convoys());
     invoke(&mut s, "convoy.look", &["a"]);
     assert_eq!(mark(&mut s, "a"), None);
@@ -434,6 +436,18 @@ fn a_result_naming_no_subject_is_reported_whole_and_a_read_verb_marks_nothing() 
             result: r#"{"held":3}"#.into(),
         }]
     );
+    host.fake = None;
+    invoke(&mut s, "convoy.look", &["a"]);
+    host.run(&mut s, &verbs, |_, s| mark(s, "a").is_some());
+    assert_eq!(mark(&mut s, "a"), failed("lost contact"));
+}
+
+#[test]
+fn a_verb_on_rows_with_no_subject_sends_nothing() {
+    let (_, mut s, _verbs) = synced(convoys());
+    while s.source.0.poll_request().is_some() {}
+    assert!(s.source.0.invoke(&mut s.grid, "convoy.abandon", &[], &[]));
+    assert!(!s.source.0.has_request());
 }
 
 #[test]

@@ -70,7 +70,9 @@ pub enum HostRequest {
     /// (`DescribedSource::verb_lost`).
     InvokeVerb(VerbRequest),
     /// Read how a verb's run the server took on with a `202` goes: `GET
-    /// {path}`, fed back as an `InvokeVerb`'s answer is.
+    /// {path}`, fed back as an `InvokeVerb`'s answer is. The source asks
+    /// again after each answer that leaves a subject waiting: the host
+    /// paces these reads, and gives up with `DescribedSource::verb_lost`.
     FollowCommand(CommandRequest),
 }
 
