@@ -58,37 +58,47 @@ export async function openSubjectPicker<RowId, ColId, V>(
   overlay.addEventListener("pointerdown", (e) => e.stopPropagation());
   parent.append(overlay);
 
-  let done: (address: string | null) => void = () => {};
-  const picked = new Promise<string | null>((resolve) => (done = resolve));
-  // Enter or a double-click activates the row; picks play no part.
-  const widget = await GridWidget.create(host, {
-    ...gridOptions,
-    source,
-    onActivate: ({ rowId }) => {
-      const address = subject(rowId);
-      if (address !== null) done(address);
-      return true;
-    },
-  });
-  // Esc on the grid itself; a bar or popup over it keeps its own.
-  dialog.addEventListener(
-    "keydown",
-    (e) => {
-      if (!(e.target instanceof HTMLElement) || !e.target.classList.contains("binnacle-input")) return;
-      if (!isCancel(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      done(null);
-    },
-    true,
-  );
-  const window = await source.rows.window(0, 1, new AbortController().signal);
-  const [first] = Array.isArray(window) ? window : window.ids;
-  if (first !== undefined) await widget.focus(first).catch(() => {});
-  host.querySelector<HTMLElement>(".binnacle-input")?.focus({ preventScroll: true });
-  const address = await picked;
-  widget.destroy();
-  overlay.remove();
-  if (back instanceof HTMLElement) back.focus({ preventScroll: true });
-  return address;
+  let widget: GridWidget<RowId, ColId, V> | undefined;
+  try {
+    let done: (address: string | null) => void = () => {};
+    const picked = new Promise<string | null>((resolve) => (done = resolve));
+    // Enter or a double-click activates the row; picks play no part.
+    widget = await GridWidget.create(host, {
+      ...gridOptions,
+      source,
+      onActivate: ({ rowId }) => {
+        const address = subject(rowId);
+        if (address !== null) done(address);
+        return true;
+      },
+    });
+    // Esc on the grid itself; a bar or popup over it keeps its own.
+    dialog.addEventListener(
+      "keydown",
+      (e) => {
+        if (!(e.target instanceof HTMLElement) || !e.target.classList.contains("binnacle-input")) return;
+        if (!isCancel(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        done(null);
+      },
+      true,
+    );
+    // The first row is only where focus starts: the grid shows a source's failure itself.
+    const first = await Promise.resolve()
+      .then(() => source.rows.window(0, 1, new AbortController().signal))
+      .then(
+        (w) => (Array.isArray(w) ? w : w.ids)[0],
+        () => undefined,
+      );
+    if (first !== undefined) await widget.focus(first).catch(() => {});
+    host.querySelector<HTMLElement>(".binnacle-input")?.focus({ preventScroll: true });
+    return await picked;
+  } finally {
+    // A rejection (the grid failing to start) also takes the dialog away; the
+    // widget then ends the pick with the field unchanged.
+    widget?.destroy();
+    overlay.remove();
+    if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+  }
 }

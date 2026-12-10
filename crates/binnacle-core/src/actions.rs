@@ -232,7 +232,8 @@ impl ActionParam {
 }
 
 /// Whether `clause` names the variable `row.subject`, standing alone and
-/// not as part of a longer name.
+/// not as part of a longer name. The clause is not parsed beyond that, so a
+/// quoted `'row.subject'` counts too, which only withholds a picker.
 fn uses_row_subject(clause: &str) -> bool {
     let name = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
     clause.match_indices(ROW_SUBJECT).any(|(at, _)| {
