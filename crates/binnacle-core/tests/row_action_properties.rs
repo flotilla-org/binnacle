@@ -658,7 +658,7 @@ fn a_pending_pick_holds_the_form_until_filled_or_cancelled(tc: TestCase) {
         where_: None,
     };
     let action = RowAction::invoke("act", "Act")
-        .param(ActionParam::new("to", "To", subject.clone()).required(true))
+        .param(ActionParam::new("to", "To", subject.clone()).default_text("vessel:v0"))
         .param(ActionParam::new("note", "Note", ParamType::Text))
         .param(ActionParam::new("also", "Also", subject));
     let (mut grid, _) = form(&action, &[], true);

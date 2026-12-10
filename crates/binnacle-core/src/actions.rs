@@ -1002,7 +1002,12 @@ impl Grid {
     /// it with [`Grid::fill_param`] or [`Grid::pick_cancelled`]. Nothing
     /// happens otherwise, or while a pick is pending.
     pub fn pick_subject(&mut self, index: usize) {
-        if self.actions.form.as_ref().is_none_or(|f| f.picking.is_some()) {
+        if self
+            .actions
+            .form
+            .as_ref()
+            .is_none_or(|f| f.picking.is_some())
+        {
             return;
         }
         let Some(form) = self.row_form().filter(|f| f.offers_picker(index)) else {
