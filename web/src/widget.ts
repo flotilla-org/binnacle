@@ -454,6 +454,8 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
   private readonly rowActionMenu: RowActionMenu;
   private readonly confirmDialog: ConfirmDialog;
   private readonly formDialog: FormDialog;
+  /** Whether the host's Subject Picker is open, holding focus away from the form. */
+  private picking = false;
   /** The text of each cell the Confirming prompt names, by row Key and column, `null` where the source gave none. */
   private readonly confirmCells = new Map<string, string | null>();
   /** The cells the prompt has asked the source for. */
@@ -569,8 +571,9 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
       catchUp: () => this.catchUp(),
       focusChanged: () => {
         this.painter.focused = this.input.focused;
-        // Focus leaving the widget closes the row menu, as a press elsewhere in it does.
-        if (!this.input.focused) this.grid.close_row_menu();
+        // Focus leaving the widget closes the row menu, as a press elsewhere in it does,
+        // unless it went to the Subject Picker.
+        if (!this.input.focused && !this.picking) this.grid.close_row_menu();
         this.invalidate();
       },
       snapshot: () => this.last,
@@ -2160,7 +2163,9 @@ export class GridWidget<RowId = unknown, ColId = unknown, V = unknown> {
 
   /** Runs the host's Subject Picker for `pick`, then ends the pending pick with what it gave. */
   private pickSubject(pick: SubjectPick): void {
+    this.picking = true;
     const end = (address: string | null) => {
+      this.picking = false;
       if (this.destroyed) return;
       endPick(this.grid, address);
       drainEffects(this.parts);

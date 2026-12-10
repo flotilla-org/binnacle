@@ -4,7 +4,7 @@
 // address; Esc goes back with the field unchanged. Picks made with Space do
 // nothing.
 
-import { pickerKey } from "./picker";
+import { isCancel } from "./picker";
 import type { TableSource } from "./source";
 import { GridWidget, type GridOptions } from "./widget";
 
@@ -58,36 +58,27 @@ export async function openSubjectPicker<RowId, ColId, V>(
   overlay.addEventListener("pointerdown", (e) => e.stopPropagation());
   parent.append(overlay);
 
-  let focused: RowId | null = null;
   let done: (address: string | null) => void = () => {};
   const picked = new Promise<string | null>((resolve) => (done = resolve));
-  const pick = (rowId: RowId | null) => {
-    const address = rowId === null ? null : subject(rowId);
-    if (address !== null) done(address);
-  };
+  // Enter or a double-click activates the row; picks play no part.
   const widget = await GridWidget.create(host, {
     ...gridOptions,
     source,
-    onFrame: (frame) => {
-      focused = frame.focusIds?.row ?? null;
-      gridOptions.onFrame?.(frame);
-    },
     onActivate: ({ rowId }) => {
-      pick(rowId);
+      const address = subject(rowId);
+      if (address !== null) done(address);
       return true;
     },
   });
-  // Enter and Esc on the grid itself; a bar or popup over it keeps its own.
+  // Esc on the grid itself; a bar or popup over it keeps its own.
   dialog.addEventListener(
     "keydown",
     (e) => {
       if (!(e.target instanceof HTMLElement) || !e.target.classList.contains("binnacle-input")) return;
-      const what = pickerKey(e);
-      if (what === null) return;
+      if (!isCancel(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (what === "pick") pick(focused);
-      else done(null);
+      done(null);
     },
     true,
   );

@@ -429,6 +429,8 @@ export function createFormDialog(parent: HTMLElement, answers: FormAnswers, back
   let built = "";
   let controls: (HTMLInputElement | HTMLSelectElement)[] = [];
   let notes: HTMLElement[] = [];
+  /** Each field's text as the Grid last had it from this dialog or gave it, so a focused field takes a fill from elsewhere (a pick) but never undoes typing. */
+  let known: string[] = [];
   let submit: HTMLButtonElement | null = null;
   const close = () => {
     if (element?.contains(document.activeElement)) back();
@@ -476,6 +478,7 @@ export function createFormDialog(parent: HTMLElement, answers: FormAnswers, back
       return b;
     };
     controls = [];
+    known = [...form.fields];
     notes = [];
     form.params.forEach((param, i) => {
       const row = document.createElement("label");
@@ -487,13 +490,13 @@ export function createFormDialog(parent: HTMLElement, answers: FormAnswers, back
       if (choices) {
         const select = document.createElement("select");
         for (const choice of ["", ...choices]) select.append(new Option(choice, choice));
-        select.addEventListener("change", () => answers.fill(i, select.value));
+        select.addEventListener("change", () => answers.fill(i, (known[i] = select.value)));
         control = select;
       } else {
         const input = document.createElement("input");
         input.type = "text";
         if (param.type === "number") input.inputMode = "decimal";
-        input.addEventListener("input", () => answers.fill(i, input.value));
+        input.addEventListener("input", () => answers.fill(i, (known[i] = input.value)));
         control = input;
       }
       const pick = answers.pick && form.pickers[i] ? answers.pick : null;
@@ -550,8 +553,11 @@ export function createFormDialog(parent: HTMLElement, answers: FormAnswers, back
       }
       form.problems.forEach((problem, i) => {
         const control = controls[i];
-        if (control && control !== document.activeElement && control.value !== form.fields[i]) {
-          control.value = form.fields[i] ?? "";
+        const text = form.fields[i] ?? "";
+        const away = control !== document.activeElement && control?.value !== text;
+        if (control && (text !== known[i] || away)) {
+          control.value = text;
+          known[i] = text;
         }
         if (notes[i]) notes[i].textContent = problem ?? "";
       });

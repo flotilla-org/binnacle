@@ -249,7 +249,7 @@ test("a subject field's Pick button and Alt+ArrowDown open the Subject Picker, w
   // Moving focus to the field opened nothing.
   await expect(picker).toHaveCount(0);
   await assign.getByRole("button", { name: "Pick Vessel" }).click();
-  await expect(picker).toBeVisible();
+  await expect(picker.locator("textarea")).toBeFocused();
   expect(await run(page, "return f.picks")).toEqual([
     { action: "assign", param: "vessel", kind: "vessel", view: null, where: "state == 'open'", subject: null },
   ]);
@@ -264,7 +264,7 @@ test("a subject field's Pick button and Alt+ArrowDown open the Subject Picker, w
 
   await vessel.focus();
   await page.keyboard.press("Alt+ArrowDown");
-  await expect(picker).toBeVisible();
+  await expect(picker.locator("textarea")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);

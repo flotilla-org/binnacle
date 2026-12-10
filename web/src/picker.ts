@@ -1,4 +1,4 @@
-// The Subject Picker's request and its ends: what the picker's keys do, and
+// The Subject Picker's request and its ends: the key that cancels it, and
 // how a pick fills the form's field or leaves it as it was. The dialog
 // that shows the picker is `pickerdialog.ts`.
 
@@ -18,21 +18,17 @@ export interface SubjectPick {
   subject: string | null;
 }
 
-/** The modifier and key of a key press, as `pickerKey` reads it. */
+/** The modifiers and key of a key press, as `isCancel` reads it. */
 export interface PickerKey {
   key: string;
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
-  shiftKey: boolean;
 }
 
-/** What a key on the picker's grid does: Enter picks the focused row, Esc cancels; `null` leaves it to the grid. */
-export function pickerKey(e: PickerKey): "pick" | "cancel" | null {
-  if (e.altKey || e.ctrlKey || e.metaKey) return null;
-  if (e.key === "Enter" && !e.shiftKey) return "pick";
-  if (e.key === "Escape") return "cancel";
-  return null;
+/** Whether a key on the picker's grid closes it with the field unchanged: Esc. Enter is the grid's Activate. */
+export function isCancel(e: PickerKey): boolean {
+  return e.key === "Escape" && !e.altKey && !e.ctrlKey && !e.metaKey;
 }
 
 /** The part of the wasm Grid a pending pick is ended through. */

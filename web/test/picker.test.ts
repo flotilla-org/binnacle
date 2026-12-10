@@ -7,7 +7,8 @@
 import { beforeAll, expect, test } from "vitest";
 import { AXIS_CODE, FOCUS_STEP } from "../src/codes";
 import { isEffect, type Effect } from "../src/effects";
-import { endPick, pickerKey } from "../src/picker";
+import { createKeymap } from "../src/keymap";
+import { endPick, isCancel } from "../src/picker";
 import { isRowForm, ORIGIN_CODE, type RowAction } from "../src/rowitems";
 import { fromRows } from "../src/rows";
 import { Harness } from "./harness";
@@ -83,26 +84,28 @@ function picker() {
   return p;
 }
 
-/** The address of the row the picker's focus is on. */
-function focused(p: ReturnType<typeof picker>): string | null {
-  const key = p.frame().rows.focus?.key;
-  const rowId = key == null ? undefined : p.feed.rowId(key);
+const chord = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+
+/** Enter on the picker's grid, as the widget takes it: the keymap's Activate, then the address of the row it activates. */
+function enter(p: ReturnType<typeof picker>): string | null {
+  expect(createKeymap({ platform: "other" }).lookup({ key: "Enter", ...chord })).toEqual({ type: "Activate" });
+  p.grid.activate();
+  const activated = (p.grid.poll_effects() as unknown[]).filter(isEffect).find((e) => e.type === "Activated");
+  const rowId = activated?.type === "Activated" ? p.feed.rowId(activated.row) : undefined;
   return rowId === undefined ? null : `vessel:${VESSELS[rowId]!.name}`;
 }
-
-const press = (key: string) => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
 
 test("Enter fills the field with the focused row's address, whatever Space picked", () => {
   const h = form("typed");
   ask(h);
   const p = picker();
-  // Focus stays on work, now last: up to keel, which Space picks, then up to bow.
+  // Focus stays on work, now last: up to keel, which Space picks, then up to
+  // bow, Enter coming before the next frame.
   const up = () => p.grid.move_focus(AXIS_CODE.rows, FOCUS_STEP.item, false, false);
   up();
   p.grid.pick(AXIS_CODE.rows, p.frame().rows.focus!.key!);
   up();
-  expect(pickerKey(press("Enter"))).toBe("pick");
-  endPick(h.grid, focused(p));
+  endPick(h.grid, enter(p));
   expect(field(h)).toBe("vessel:bow");
   // The pick is over: the field takes text again.
   h.grid.fill_param(0, "vessel:bow!");
@@ -114,7 +117,8 @@ test("Enter fills the field with the focused row's address, whatever Space picke
 test("Esc leaves the field unchanged", () => {
   const h = form("typed");
   ask(h);
-  expect(pickerKey(press("Escape"))).toBe("cancel");
+  expect(isCancel({ key: "Escape", ...chord })).toBe(true);
+  expect(isCancel({ key: "Escape", ...chord, altKey: true })).toBe(false);
   endPick(h.grid, null);
   expect(field(h)).toBe("typed");
   h.grid.fill_param(0, "typed!");
