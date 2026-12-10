@@ -457,6 +457,9 @@ impl WebDescribed {
         for row in rows.into_iter().map(Key) {
             grid.grid
                 .facet_routes_answered(row, self.source.facet_routes(row));
+            if let Some(subject) = self.source.row_subject(row) {
+                grid.grid.row_subject_answered(row, subject);
+            }
             let actions = self.source.row_actions(row);
             grid.grid
                 .row_actions_answered(ActionOrigin::Source, row, actions);
