@@ -958,6 +958,29 @@ static void row_actions(void) {
   e = next_effect(src, grid, BINNACLE_EFFECT_ACTION_INVOKED);
   CHECK(text_is(e.detail, "{\"vessel\":\"vessel:v2\"}"));
 
+  /* A host's own subject parameter carries its kind, table and clause. */
+  BinnacleActionParam berth = {.name = ctext("berth"), .label = ctext("Berth"),
+                               .param_type = BINNACLE_PARAM_SUBJECT, .required = 1,
+                               .subject_kind = ctext("berth"), .pick_view = ctext("free_berths"),
+                               .pick_where = ctext("open == true")};
+  BinnacleRowAction moor = {.id = ctext("host.moor"), .kind = BINNACLE_ROW_ACTION_INVOKE,
+                            .label = ctext("Moor"), .picks = BINNACLE_PICKS_ONE,
+                            .params = &berth, .params_len = 1};
+  CHECK(binnacle_grid_set_row_actions(grid, BINNACLE_ORIGIN_HOST, &moor, 1));
+  CHECK(act(grid, BINNACLE_ACTION_OPEN_ROW_MENU));
+  e = next_effect(src, grid, BINNACLE_EFFECT_ROW_ACTIONS_REQUESTED);
+  BinnacleAvailability moorable = {.id = ctext("host.moor"), .availability = BINNACLE_AVAILABLE};
+  CHECK(binnacle_grid_row_actions_answered(grid, BINNACLE_ORIGIN_HOST, row, &moorable, 1));
+  described_frame(src, grid);
+  CHECK(binnacle_grid_choose_row_action(grid, entry(grid, "host.moor")));
+  CHECK(binnacle_grid_pick_subject(grid, 0));
+  e = next_effect(src, grid, BINNACLE_EFFECT_PICK_SUBJECT);
+  CHECK(has(e.detail, "\"kind\":\"berth\"") && has(e.detail, "\"view\":\"free_berths\""));
+  CHECK(has(e.detail, "\"where\":\"open == true\""));
+  CHECK(binnacle_grid_pick_cancelled(grid));
+  CHECK(binnacle_grid_close_row_menu(grid));
+  CHECK(binnacle_grid_set_row_actions(grid, BINNACLE_ORIGIN_HOST, NULL, 0));
+
   /* A Facet opens with the command its row fills. */
   CHECK(act(grid, BINNACLE_ACTION_OPEN_ROW_MENU));
   described_frame(src, grid);
