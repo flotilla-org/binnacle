@@ -334,6 +334,6 @@ fn esc_leaves_the_field_unchanged() {
     assert!(picker.key(&key(KeyCode::Down), &mut source, &mut s.grid));
     assert!(!picker.key(&key(KeyCode::Esc), &mut source, &mut s.grid));
     assert_eq!(field(&mut s), "typed");
-    press(&mut s.grid, KeyCode::Char('!'), KeyModifiers::NONE);
-    assert_eq!(field(&mut s), "typed!");
+    // The pick is over: Alt+Down asks again.
+    ask(&mut s);
 }
