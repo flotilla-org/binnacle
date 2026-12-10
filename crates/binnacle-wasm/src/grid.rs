@@ -765,11 +765,6 @@ impl WebGrid {
         self.grid.pick_cancelled();
     }
 
-    /// Gives the address of `row`'s subject, ahead of its availability.
-    pub fn row_subject_answered(&mut self, row: u64, subject: &str) {
-        self.grid.row_subject_answered(Key(row), subject);
-    }
-
     /// Submits the form once every field holds a value of its type.
     pub fn submit_params(&mut self) {
         self.grid.submit_params();

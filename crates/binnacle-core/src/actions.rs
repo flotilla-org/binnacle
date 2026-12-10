@@ -385,18 +385,16 @@ pub struct RowForm<'a> {
     pub fields: &'a [String],
     pub field: usize,
     subject: Option<&'a str>,
-    picking: bool,
 }
 
 impl RowForm<'_> {
     /// Whether field `index` offers the Subject Picker: its parameter is a
     /// subject whose `where` clause names no `row.subject`, or names it and
-    /// the form has one target with a subject, and no pick is pending.
+    /// the form has one target with a subject.
     pub fn offers_picker(&self, index: usize) -> bool {
         match self.action.params.get(index).map(|p| &p.ty) {
             Some(ParamType::Subject { where_, .. }) => {
-                !self.picking
-                    && (self.subject.is_some() || !where_.as_deref().is_some_and(uses_row_subject))
+                self.subject.is_some() || !where_.as_deref().is_some_and(uses_row_subject)
             }
             _ => false,
         }
@@ -1004,6 +1002,9 @@ impl Grid {
     /// it with [`Grid::fill_param`] or [`Grid::pick_cancelled`]. Nothing
     /// happens otherwise, or while a pick is pending.
     pub fn pick_subject(&mut self, index: usize) {
+        if self.actions.form.as_ref().is_none_or(|f| f.picking.is_some()) {
+            return;
+        }
         let Some(form) = self.row_form().filter(|f| f.offers_picker(index)) else {
             return;
         };
@@ -1290,7 +1291,6 @@ impl Grid {
             fields: &form.fields,
             field: form.field,
             subject: form.subject.as_deref(),
-            picking: form.picking.is_some(),
         })
     }
 
