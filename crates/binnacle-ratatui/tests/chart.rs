@@ -16,6 +16,7 @@ use ratatui::style::Color;
 
 const STATE: Key = Key(0);
 const STAGE: Key = Key(1);
+const DELTA: Key = Key(2);
 
 type Job = (&'static str, &'static str);
 
@@ -45,8 +46,8 @@ fn source(jobs: &[Job]) -> GroupedMemory<Job> {
     )
 }
 
-/// The chart drawn at `width` by `height`, as its text and, beneath, each
-/// cell's series colour as an index (`.` for none).
+/// The chart over `jobs()` drawn at `width` by `height`, as its text and,
+/// beneath, each cell's series colour as an index (`.` for none).
 fn drawn(spec: impl Into<ChartSpec>, width: u16, height: u16) -> String {
     drawn_after(spec, width, height, |_| {})
 }
@@ -75,12 +76,23 @@ fn drawn_over(
         source: &mut grouped,
         rows: &jobs,
     };
+    drawn_from(&mut source, spec, width, height, drive)
+}
+
+/// As [`drawn_after`], over `source`.
+fn drawn_from(
+    source: &mut impl binnacle_testkit::chart::ChartSource,
+    spec: impl Into<ChartSpec>,
+    width: u16,
+    height: u16,
+    drive: impl FnOnce(&mut Chart),
+) -> String {
     let mut chart = Chart::new(spec);
     let surface = Surface::new(width.into(), height.into()).dots(1.0, 8.0);
-    frame(&mut chart, &mut source, surface);
+    frame(&mut chart, source, surface);
     drive(&mut chart);
-    frame(&mut chart, &mut source, surface);
-    let snapshot = frame(&mut chart, &mut source, surface);
+    frame(&mut chart, source, surface);
+    let snapshot = frame(&mut chart, source, surface);
     let area = Rect::new(0, 0, width, height);
     let mut buf = Buffer::empty(area);
     let theme = ChartTheme::ansi();
@@ -190,4 +202,22 @@ fn a_bar_chart_of_300_states_scrolled_by_focus_shows_where_it_is() {
         });
     };
     insta::assert_snapshot!(drawn_over(jobs, BarSpec::new(STATE), 40, 10, drive));
+}
+
+#[test]
+fn negative_sums_hang_below_the_zero_line() {
+    // Each state's change in queue length: done and failed fell, queued rose.
+    let rows: Vec<(&'static str, i64)> = vec![("done", -5), ("failed", -2), ("queued", 3)];
+    let mut grouped = GroupedMemory::new(
+        MemorySource::<(&'static str, i64)>::new(rows.len(), 3)
+            .bytes_column(STATE, |r: &(&str, i64)| Some(r.0.as_bytes().into()))
+            .text_column(STATE, |r: &(&str, i64)| Some(r.0.into()))
+            .i64_column(DELTA, |r: &(&str, i64)| Some(r.1)),
+    );
+    let mut source = Grouped {
+        source: &mut grouped,
+        rows: &rows,
+    };
+    let sum = BarSpec::new(STATE).y(vec![AggregateValue::of(DELTA, "sum")]);
+    insta::assert_snapshot!(drawn_from(&mut source, sum, 36, 12, |_| {}));
 }

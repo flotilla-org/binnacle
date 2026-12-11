@@ -2,7 +2,8 @@
 //! Source as a host feeds it.
 
 use binnacle_chart::{
-    BarSpec, Chart, ChartDamage, ChartEffect, ChartSpec, Paint, Surface, TextMeasure, TextStyle,
+    BarSpec, Chart, ChartDamage, ChartEffect, ChartSpec, EMPTY_LABEL, Paint, Surface, TextMeasure,
+    TextStyle,
 };
 use std::ops::Range;
 
@@ -418,4 +419,20 @@ fn focus_moving_past_the_visible_bars_scrolls_the_band_axis() {
     assert!(f.thumb.fraction > 0.0);
     let bar = f.bars.iter().find(|b| b.flags.focused).unwrap();
     assert!(bar.rect.x + bar.rect.width <= f.plot.x + f.plot.width);
+}
+
+#[test]
+fn an_empty_category_is_labelled_empty_beside_the_others() {
+    let mut s = scenario(
+        BarSpec::new(STATE),
+        jobs(&[("", "build", 2), ("done", "build", 1)]),
+    );
+    let f = s.frame();
+    // The band's group value is the empty text; the chart labels it.
+    assert_eq!(counts(&f), named(&[("", 2.0), ("done", 1.0)]));
+    let ticks = f.texts(TextStyle::Tick);
+    assert!(
+        ticks.contains(&EMPTY_LABEL) && !ticks.contains(&""),
+        "{ticks:?}"
+    );
 }

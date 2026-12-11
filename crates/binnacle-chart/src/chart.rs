@@ -274,7 +274,9 @@ impl Chart {
         self.fields.insert(key, field);
     }
 
-    /// How texts are measured. Default [`TextMeasure::Terminal`].
+    /// How texts are measured. Default [`TextMeasure::Terminal`]. A change
+    /// forgets every measured width; the layout follows at the next
+    /// [`Chart::begin_frame`].
     pub fn set_text_measure(&mut self, measure: TextMeasure) {
         self.measurer.set_mode(measure);
     }
