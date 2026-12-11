@@ -306,3 +306,24 @@ fn a_window_sent_again_wants_its_values_again() {
         .expect("the values went with the Window");
     assert_eq!((rows.start, cols), (window, 0..1));
 }
+
+#[test]
+fn the_columns_are_read_whole_and_a_partial_answer_is_asked_again() {
+    let mut s = scenario(
+        BarSpec::new(STATE).series(STAGE),
+        jobs(&[("done", "build", 1), ("done", "test", 2)]),
+    );
+    s.settle();
+    let surface = Surface::new(40.0, 12.0).dots(1.0, 8.0);
+    let asked = s.chart.begin_frame(surface);
+    assert_eq!(asked.cols, Some(0..2));
+    let keys: Vec<Key> = s
+        .source
+        .window(&s.rows, binnacle_core::Axis::Cols, 1..2)
+        .keys;
+    s.chart.set_window(binnacle_core::Axis::Cols, 1, &keys);
+    assert!(s.chart.snapshot().bars.is_empty(), "no columns yet");
+    assert_eq!(s.chart.begin_frame(surface).cols, Some(0..2), "asked again");
+    let f = s.frame();
+    assert_eq!(f.texts(TextStyle::Legend), ["build", "test"]);
+}

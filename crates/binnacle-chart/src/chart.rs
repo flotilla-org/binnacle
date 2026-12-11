@@ -75,6 +75,8 @@ impl ChartField {
 
 /// The host's drawing surface: its size in its unit and how many dots it
 /// draws per unit on each axis (a terminal's eighth blocks are 1 by 8).
+/// A size that is not finite and positive counts as zero, and dots below
+/// one a unit count as one: marks never land finer than the unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Surface {
     pub width: f32,
@@ -230,7 +232,8 @@ impl Chart {
         &self.bands
     }
 
-    /// How many columns (bars per band) the Table Source shows.
+    /// How many columns the Table Source shows. Only the first
+    /// [`MAX_SERIES`] are read and drawn, a bar each per band.
     pub fn columns(&self) -> u64 {
         self.cols.count
     }
@@ -289,7 +292,10 @@ impl Chart {
 
     /// Fills the Window on `axis` with the Keys for Positions `start..`.
     /// Keys past the count are ignored. The values go with it, so the host
-    /// sends them again ([`Chart::missing_values`]).
+    /// sends them again ([`Chart::missing_values`]). The columns are few and
+    /// read whole: their Window takes Keys only from Position 0, as
+    /// [`Chart::begin_frame`] asks, and any other answer is dropped, so the
+    /// next frame asks again.
     pub fn set_window(&mut self, axis: Axis, start: Position, keys: &[Key]) {
         self.values.clear();
         match axis {
