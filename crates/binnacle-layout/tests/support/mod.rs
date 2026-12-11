@@ -127,6 +127,7 @@ fn level(tc: &TestCase) -> Level<String> {
         true => Level::Field {
             field: id(tc),
             subtotal: placement(tc),
+            bucket: None,
         },
         false => Level::Values { values: True },
     }

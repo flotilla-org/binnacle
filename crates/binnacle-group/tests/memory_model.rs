@@ -130,6 +130,7 @@ impl Asked {
             .map(|&(c, subtotal)| Level::Field {
                 field: Key(c as u64),
                 subtotal,
+                bucket: None,
             })
             .collect();
         grouping.values = self.values();
@@ -625,6 +626,7 @@ fn a_grouping_beyond_support_is_applied_as_far_as_it_can_be() {
         Level::Field {
             field: Key(0),
             subtotal: Placement::Before,
+            bucket: None,
         },
     ];
     asked.col_levels = vec![Level::field(Key(1))];
@@ -647,6 +649,7 @@ fn a_grouping_beyond_support_is_applied_as_far_as_it_can_be() {
     want.row_levels = vec![Level::Field {
         field: Key(0),
         subtotal: Placement::Before,
+        bucket: None,
     }];
     want.values = vec![AggregateValue::count(), sum(2)];
     want.slicers = vec![sliced];
@@ -1418,6 +1421,7 @@ fn closing_a_pivot_column_group_shows_its_total_columns_with_collapsed() {
         Level::Field {
             field: Key(1),
             subtotal: Placement::After,
+            bucket: None,
         },
         Level::Values,
     ];

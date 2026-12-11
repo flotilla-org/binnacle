@@ -428,6 +428,7 @@ fn level(tc: &TestCase) -> Level {
         false => Level::Field {
             field: tc.draw(field()),
             subtotal: tc.draw(placement()),
+            bucket: None,
         },
     }
 }
@@ -2465,6 +2466,7 @@ fn level_from_c(l: &BinnacleLevel) -> Level {
         BINNACLE_LEVEL_FIELD => Level::Field {
             field: Key(l.field),
             subtotal: placement_from_c(l.subtotal),
+            bucket: None,
         },
         BINNACLE_LEVEL_VALUES => Level::Values,
         k => panic!("level kind {k}"),
@@ -2733,7 +2735,9 @@ fn with_c_view<T>(spec: &ViewSpec, f: impl FnOnce(&BinnacleViewSpec) -> T) -> T 
     let levels = Axis::ALL.map(|axis| {
         (grouping.map_or(&[][..], |g| g.levels(axis)).iter())
             .map(|l| match l {
-                Level::Field { field, subtotal } => BinnacleLevel {
+                Level::Field {
+                    field, subtotal, ..
+                } => BinnacleLevel {
                     kind: BINNACLE_LEVEL_FIELD,
                     field: field.0,
                     subtotal: placement_to_c(*subtotal),
@@ -4042,6 +4046,7 @@ fn find_steps_within_groups_through_the_c_api_mirror_the_grid(tc: TestCase) {
         grouping.row_levels.push(Level::Field {
             field: Key(101),
             subtotal: Placement::Off,
+            bucket: None,
         });
         grouping.rows.expand =
             binnacle_core::Expand::to(Depth::Levels(tc.draw(gs::integers::<u32>().max_value(2))));
@@ -4490,6 +4495,7 @@ fn layer_spec(tc: &TestCase) -> ViewSpec {
         .map(|f| Level::Field {
             field: Key(5000 + f),
             subtotal: tc.draw(placement()),
+            bucket: None,
         })
         .collect();
     if tc.draw(gs::weighted_booleans(0.8)) {

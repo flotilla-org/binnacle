@@ -2101,9 +2101,9 @@ impl From<&Level> for BinnacleLevel {
     fn from(level: &Level) -> Self {
         #[allow(unreachable_patterns)] // Levels added to the Grid later are OTHER.
         let (kind, field, subtotal) = match level {
-            Level::Field { field, subtotal } => {
-                (BINNACLE_LEVEL_FIELD, field.0, placement_tag(*subtotal))
-            }
+            Level::Field {
+                field, subtotal, ..
+            } => (BINNACLE_LEVEL_FIELD, field.0, placement_tag(*subtotal)),
             Level::Values => (BINNACLE_LEVEL_VALUES, 0, BINNACLE_PLACEMENT_OFF),
             _ => (BINNACLE_LEVEL_OTHER, 0, BINNACLE_PLACEMENT_OFF),
         };
@@ -2123,6 +2123,7 @@ impl BinnacleLevel {
             BINNACLE_LEVEL_FIELD => Some(Level::Field {
                 field: Key(self.field),
                 subtotal: placement(self.subtotal)?,
+                bucket: None,
             }),
             BINNACLE_LEVEL_VALUES => Some(Level::Values),
             _ => None,

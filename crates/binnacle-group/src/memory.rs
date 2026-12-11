@@ -1012,13 +1012,17 @@ impl<R> GroupedMemory<R> {
         let mut applied = grouping.clone();
         for axis in Axis::ALL {
             applied.levels_mut(axis).retain(|l| match l {
-                Level::Field { field, subtotal } => {
+                Level::Field {
+                    field,
+                    subtotal,
+                    bucket,
+                } => {
                     let support = self.support(Axis::Rows, *field);
                     let may = match axis {
                         Axis::Rows => support.group,
                         Axis::Cols => support.pivot,
                     };
-                    may && support.subtotals.allows(*subtotal)
+                    may && support.subtotals.allows(*subtotal) && bucket.is_none()
                 }
                 Level::Values => true,
                 _ => false,
