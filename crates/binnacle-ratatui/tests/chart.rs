@@ -2,7 +2,7 @@
 //! bands and beside the value axis, and a legend once there are series.
 
 use binnacle_chart::{BarSpec, Chart, ChartSpec, Surface};
-use binnacle_core::Key;
+use binnacle_core::{AggregateValue, Key};
 use binnacle_group::GroupedMemory;
 use binnacle_memory::MemorySource;
 use binnacle_ratatui::{ChartTheme, render_chart};
@@ -13,6 +13,7 @@ use ratatui::style::Color;
 
 const STATE: Key = Key(0);
 const STAGE: Key = Key(1);
+const DELTA: Key = Key(2);
 
 type Job = (&'static str, &'static str);
 
@@ -42,8 +43,8 @@ fn source(jobs: &[Job]) -> GroupedMemory<Job> {
     )
 }
 
-/// The chart drawn at `width` by `height`, as its text and, beneath, each
-/// cell's series colour as an index (`.` for none).
+/// The chart over `jobs()` drawn at `width` by `height`, as its text and,
+/// beneath, each cell's series colour as an index (`.` for none).
 fn drawn(spec: impl Into<ChartSpec>, width: u16, height: u16) -> String {
     let jobs = jobs();
     let mut grouped = source(&jobs);
@@ -51,10 +52,19 @@ fn drawn(spec: impl Into<ChartSpec>, width: u16, height: u16) -> String {
         source: &mut grouped,
         rows: &jobs,
     };
+    drawn_from(&mut source, spec, width, height)
+}
+
+fn drawn_from(
+    source: &mut impl binnacle_testkit::chart::ChartSource,
+    spec: impl Into<ChartSpec>,
+    width: u16,
+    height: u16,
+) -> String {
     let mut chart = Chart::new(spec);
     let surface = Surface::new(width.into(), height.into()).dots(1.0, 8.0);
-    frame(&mut chart, &mut source, surface);
-    let snapshot = frame(&mut chart, &mut source, surface);
+    frame(&mut chart, source, surface);
+    let snapshot = frame(&mut chart, source, surface);
     let area = Rect::new(0, 0, width, height);
     let mut buf = Buffer::empty(area);
     let theme = ChartTheme::ansi();
@@ -85,4 +95,22 @@ fn a_count_by_state_draws_one_bar_a_band_in_the_first_colour() {
 #[test]
 fn a_series_splits_each_band_and_adds_a_legend() {
     insta::assert_snapshot!(drawn(BarSpec::new(STATE).series(STAGE), 36, 10));
+}
+
+#[test]
+fn negative_sums_hang_below_the_zero_line() {
+    // Each state's change in queue length: done and failed fell, queued rose.
+    let rows: Vec<(&'static str, i64)> = vec![("done", -5), ("failed", -2), ("queued", 3)];
+    let mut grouped = GroupedMemory::new(
+        MemorySource::<(&'static str, i64)>::new(rows.len(), 3)
+            .bytes_column(STATE, |r: &(&str, i64)| Some(r.0.as_bytes().into()))
+            .text_column(STATE, |r: &(&str, i64)| Some(r.0.into()))
+            .i64_column(DELTA, |r: &(&str, i64)| Some(r.1)),
+    );
+    let mut source = Grouped {
+        source: &mut grouped,
+        rows: &rows,
+    };
+    let sum = BarSpec::new(STATE).y(vec![AggregateValue::of(DELTA, "sum")]);
+    insta::assert_snapshot!(drawn_from(&mut source, sum, 36, 12));
 }
