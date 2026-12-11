@@ -4218,8 +4218,10 @@ unsafe fn batch_from_c(b: &BinnacleGroupBatch) -> binnacle_group::Batch {
         filter,
         hidden,
         sort,
+        buckets: Vec::new(),
         // No pivot over C: nothing crosses.
         columns: Vec::new(),
+        column_buckets: Vec::new(),
         col_sort: SortSpec::default(),
         col_filter: FilterSpec::default(),
         path_keys: Vec::new(),

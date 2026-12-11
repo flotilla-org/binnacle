@@ -10,13 +10,15 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use binnacle_core::{
     Axis, ChangeNotice, Depth, Expand, FilterSpec, Grouping, ItemKind, Key, Located, MoveRefusal,
-    Outline, Position, SortColumn, SortSpec, VALUES_FIELD, Value, ViewSpec,
+    Outline, Position, Scalar, SortColumn, SortSpec, VALUES_FIELD, Value, ViewSpec,
 };
 use binnacle_group::{
-    AggregateBackend, Answer, Batch, Figure, GroupingLayer, MemoryAggregates, settle,
+    AggregateBackend, Answer, Batch, Figure, GroupingLayer, MemoryAggregates, Reading, Zones,
+    settle,
 };
 use binnacle_memory::{InMemoryTableSource, MovePolicy, SortKeys};
 use serde::Serialize;
@@ -24,8 +26,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::codes::{self, axis, position};
 use crate::effect::WireCondition;
+use crate::format::JsZone;
 use crate::grid::to_js;
 use crate::grouping::{WireGroupOf, WireGrouping, WireItemKind, WireOutline};
+use binnacle_format::Zone;
 
 /// One sort column's keys, staged until [`WebMemory::sort`].
 enum Staged {
@@ -71,17 +75,35 @@ fn values(bytes: &[u8], ends: &[u32], nulls: &[u8]) -> Vec<Value> {
 }
 
 /// A field's staged values, one per row by Logical Index: its text and its
-/// number.
+/// number, a date's in ms since the Unix epoch.
 #[derive(Default)]
 struct Field {
     values: Vec<Value>,
     numbers: Vec<Option<f64>>,
+    dates: bool,
+}
+
+/// Row `item`'s text in `field`, as grouping reads it.
+fn field_value(fields: &HashMap<Key, Field>, field: Key, item: usize) -> Value {
+    let values = fields.get(&field).map(|f| &f.values);
+    (values.and_then(|v| v.get(item).cloned())).unwrap_or(Value::Blank)
+}
+
+/// Row `item`'s number or date in `field`, as sums and buckets read it.
+fn field_scalar(fields: &HashMap<Key, Field>, field: Key, item: usize) -> Option<Scalar> {
+    let f = fields.get(&field)?;
+    let n = f.numbers.get(item).copied().flatten()?;
+    Some(match f.dates {
+        true => Scalar::Date(n as i64),
+        false => Scalar::Number(n),
+    })
 }
 
 /// The grouping layer's backend: the rows in view, grouped once per stamp.
 struct Backend<'a> {
     table: &'a InMemoryTableSource,
     fields: &'a HashMap<Key, Field>,
+    reading: &'a Reading,
     aggregates: &'a mut Option<MemoryAggregates>,
 }
 
@@ -96,16 +118,9 @@ impl AggregateBackend<Figure> for Backend<'_> {
             *self.aggregates = Some(MemoryAggregates::new(
                 batch,
                 &keys,
-                |field, i| {
-                    let values = fields.get(&field).map(|f| &f.values);
-                    values
-                        .and_then(|v| v.get(item(i)).cloned())
-                        .unwrap_or(Value::Blank)
-                },
-                |field, i| {
-                    let numbers = fields.get(&field).map(|f| &f.numbers);
-                    numbers.and_then(|n| n.get(item(i)).copied().flatten())
-                },
+                |field, i| field_value(fields, field, item(i)),
+                |field, i| field_scalar(fields, field, item(i)),
+                self.reading,
             ));
         }
         self.aggregates
@@ -185,6 +200,7 @@ pub struct WebMemory {
     /// out a term naming an item the data lacks.
     sorted: [Vec<u64>; 2],
     policy: MovePolicy,
+    reading: Reading,
 }
 
 #[wasm_bindgen]
@@ -203,7 +219,34 @@ impl WebMemory {
             applied: Default::default(),
             sorted: [Vec::new(), Vec::new()],
             policy: MovePolicy::Bake,
+            reading: Reading::default(),
         }
+    }
+
+    /// The numbers last staged for `field` are dates, in ms since the Unix
+    /// epoch: an `interval` bucket buckets them.
+    pub fn stage_dates(&mut self, field: u32) {
+        if let Some(f) = self.staged_fields.get_mut(&Key(field as u64)) {
+            f.dates = true;
+        }
+    }
+
+    /// Resolves the zones an `interval` bucket names, beside `UTC` and
+    /// fixed offsets, with `resolver`: a function from a zone's name to a
+    /// function from ms since the Unix epoch to seconds east of UTC there,
+    /// or `undefined` for a name it does not know (through `Intl`, say).
+    /// `undefined` resolves only the built-in zones.
+    pub fn set_zones(&mut self, resolver: Option<js_sys::Function>) {
+        self.reading.zones = match resolver {
+            Some(resolver) => Zones::new(move |name| {
+                let zone = resolver
+                    .call1(&JsValue::NULL, &JsValue::from_str(name))
+                    .ok()?;
+                let zone = zone.dyn_into::<js_sys::Function>().ok()?;
+                Some(Rc::new(JsZone(Some(zone))) as Rc<dyn Zone>)
+            }),
+            None => Zones::default(),
+        };
     }
 
     /// The items on axis `a`: Group Items included while the rows are
@@ -263,8 +306,14 @@ impl WebMemory {
             .map(|(&n, &null)| (null == 0).then_some(n))
             .collect();
         let values = values(&bytes, &ends, &nulls);
-        self.staged_fields
-            .insert(Key(field as u64), Field { values, numbers });
+        self.staged_fields.insert(
+            Key(field as u64),
+            Field {
+                values,
+                numbers,
+                dates: false,
+            },
+        );
     }
 
     /// Groups the rows as `grouping` says (a `Grouping` naming columns by
@@ -460,16 +509,8 @@ impl WebMemory {
             let item = |i: usize| keys[i].0 as usize;
             aggregates.refigure(
                 &keys,
-                |field, i| {
-                    let values = fields.get(&field).map(|f| &f.values);
-                    values
-                        .and_then(|v| v.get(item(i)).cloned())
-                        .unwrap_or(Value::Blank)
-                },
-                |field, i| {
-                    let numbers = fields.get(&field).map(|f| &f.numbers);
-                    numbers.and_then(|n| n.get(item(i)).copied().flatten())
-                },
+                |field, i| field_value(fields, field, item(i)),
+                |field, i| field_scalar(fields, field, item(i)),
             );
         }
         self.layer.refigure();
@@ -653,11 +694,12 @@ impl WebMemory {
         let aggregates = self.aggregates.as_ref().filter(|_| grouped);
         let regrouped = |key: Key| {
             aggregates.is_some_and(|aggregates| {
-                aggregates.regrouped(key, |field| {
-                    let values = self.fields.get(&field).map(|f| &f.values);
-                    let value = values.and_then(|v| v.get(key.0 as usize));
-                    value.cloned().unwrap_or(Value::Blank)
-                })
+                let item = key.0 as usize;
+                aggregates.regrouped(
+                    key,
+                    |field| field_value(&self.fields, field, item),
+                    |field| field_scalar(&self.fields, field, item),
+                )
             })
         };
         (flags.into_iter().zip(keys))
@@ -782,6 +824,7 @@ impl WebMemory {
         let mut backend = Backend {
             table: &self.table,
             fields: &self.fields,
+            reading: &self.reading,
             aggregates: &mut self.aggregates,
         };
         settle(&mut self.layer, &mut backend);
