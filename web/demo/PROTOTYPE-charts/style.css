@@ -1,4 +1,4 @@
-/* PROTOTYPE (#468): throwaway styles for charts over a live keyed source. */
+/* PROTOTYPE (#468, #476): throwaway styles for charts over a live keyed source. */
 
 html, body { margin: 0; height: 100%; }
 
@@ -41,3 +41,21 @@ body {
   padding: 5px 12px; border-top: 1px solid #1f2937; background: #0f172a; color: #94a3b8;
   font: 12px ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px;
 }
+
+/* #476: the floating dressing bar, and the side pane following the theme. */
+#dress {
+  position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 4px; padding: 4px;
+  background: rgba(17, 24, 39, 0.88); border: 1px solid #4b5563; border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); font: 12px system-ui, sans-serif;
+}
+#dress button {
+  font: inherit; color: #e5e7eb; background: transparent; border: 0; border-radius: 999px; padding: 3px 10px; cursor: pointer;
+}
+#dress button.on { background: #fbbf24; color: #111827; }
+#dress .sep { width: 1px; height: 16px; background: #4b5563; margin: 0 4px; }
+
+body[data-theme="light"] { background: #f8fafc; }
+body[data-theme="light"] #state { background: #f1f5f9; color: #334155; border-left-color: #cbd5e1; }
+body[data-theme="light"] #state .h { color: #b45309; }
+body[data-theme="light"] #status { background: #f1f5f9; color: #64748b; border-top-color: #e2e8f0; }
