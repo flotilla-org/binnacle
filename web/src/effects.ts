@@ -250,7 +250,9 @@ function isKeys(v: unknown): v is bigint[] {
 const PLACEMENT = ["before", "after", "off"];
 
 function isBucket(v: unknown): boolean {
-  return isRecord(v) && typeof v.name === "string" && Array.isArray(v.params) && v.params.every((p) => typeof p === "string");
+  // wasm leaves out an empty `params`.
+  if (!isRecord(v) || typeof v.name !== "string") return false;
+  return v.params === undefined || (Array.isArray(v.params) && v.params.every((p) => typeof p === "string"));
 }
 
 function isLevel(v: unknown): boolean {
