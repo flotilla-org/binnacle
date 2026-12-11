@@ -128,6 +128,8 @@ struct Cols {
 struct Geometry {
     plot: Rect,
     scale: Scale,
+    /// The value ticks' labels and widths, parallel to the scale's ticks.
+    ticks: Vec<(String, f32)>,
     legend: bool,
 }
 
@@ -495,6 +497,7 @@ impl Chart {
         self.geometry = Some(Geometry {
             plot,
             scale,
+            ticks: labels,
             legend,
         });
     }
@@ -591,7 +594,7 @@ impl Chart {
             }
         }
         // Value ticks, right-aligned before the plot, each on its line.
-        for (t, (text, width)) in scale.ticks.iter().zip(self.tick_labels(scale)) {
+        for (t, (text, width)) in scale.ticks.iter().zip(g.ticks.iter().cloned()) {
             let y = (at(*t) - lh / 2.0).clamp(0.0, (bottom - lh).max(0.0));
             texts.push(TextPlacement {
                 x: (plot.x - cw - width).max(0.0),
@@ -681,6 +684,8 @@ impl Chart {
             ChartSpec::Bar(ref bar) => bar.series,
         };
         let label = self.cols.labels.get(col).cloned().flatten();
+        // The values level is the innermost column level (`ChartSpec::grouping`),
+        // so column `col` shows value `col % values.len()`.
         let named = series.zip(label).map(|(k, v)| self.stable(&v, Some(k)));
         let value = (values.len() > 1).then(|| self.value_title(&values[col % values.len()]));
         match (named, value) {
