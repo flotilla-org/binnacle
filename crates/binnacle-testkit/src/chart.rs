@@ -234,6 +234,15 @@ impl<R> ChartScenario<R> {
         }
     }
 
+    /// Changes `column` of row `row` in place, as an edit does: the
+    /// source's Change Notices go to the chart.
+    pub fn edit(&mut self, row: usize, column: Key, change: impl FnOnce(&mut R)) {
+        change(&mut self.rows[row]);
+        for (axis, notice) in self.source.edited(&self.rows, row, column) {
+            self.chart.notice(axis, notice);
+        }
+    }
+
     /// The rows are now `rows`, as after upserts and deletes on a live
     /// feed: the groups are worked out again and both axes `Reset`, as
     /// `DescribedSource` does.

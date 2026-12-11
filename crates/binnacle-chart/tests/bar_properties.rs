@@ -67,5 +67,26 @@ fn marks_never_exceed_the_plot_whatever_the_row_count(tc: TestCase) {
         assert!(a.x + a.width <= b.x + 1e-3, "{a:?} overlaps {b:?}");
     }
     assert!(p.x >= 0.0 && p.y >= 0.0);
+    if f.plot.width > 0.0 {
+        let on_dot = |v: f32, d: f32| ((v * d).round() - v * d).abs() < 1e-3;
+        assert!(
+            on_dot(p.x, dots.0) && on_dot(p.x + p.width, dots.0),
+            "{p:?} off the dots"
+        );
+        assert!(
+            on_dot(p.y, dots.1) && on_dot(p.y + p.height, dots.1),
+            "{p:?} off the dots"
+        );
+    }
+    // Room for one band of bars at a dot each shows bars.
+    let shown = match split {
+        true => (s.rows.iter().map(|r| r.1))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        false => 1,
+    };
+    if n > 0 && p.width * dots.0 >= (shown as f32 / 0.8).ceil() + 2.0 {
+        assert!(!f.bars.is_empty(), "no bars in {p:?}");
+    }
     assert!(p.x + p.width <= f32::from(width) + 1e-3 && p.y + p.height <= f32::from(height) + 1e-3);
 }

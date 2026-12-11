@@ -202,12 +202,21 @@ fn texts_are_measured_once_and_the_answers_kept() {
     assert_eq!(measure_requests(&mut s), ["zombie"], "only the new text");
 }
 
+/// `n` states, `state00` with one job, `state01` with two and so on.
+fn many(n: usize) -> Vec<Job> {
+    (0..n)
+        .flat_map(|i| {
+            let state: &'static str = Box::leak(format!("state{i:02}").into_boxed_str());
+            std::iter::repeat_n((state, "build", 10), i + 1)
+        })
+        .collect()
+}
+
 #[test]
 fn ticks_fit_their_measured_widths() {
-    let mut s = scenario(
-        BarSpec::new(STATE),
-        jobs(&[("done", "build", 300), ("queued", "build", 2)]),
-    );
+    let mut rows = many(30);
+    rows.extend(jobs(&[("done", "build", 300)]));
+    let mut s = scenario(BarSpec::new(STATE), rows);
     s.chart.set_text_measure(TextMeasure::Host {
         line_height: 10.0,
         char_width: 4.0,
@@ -239,4 +248,40 @@ fn ticks_fit_their_measured_widths() {
     for pair in labels.windows(2) {
         assert!(pair[0].x + pair[0].width <= pair[1].x, "{pair:?} overlap");
     }
+}
+
+#[test]
+fn bands_shown_anew_read_their_own_values() {
+    let mut s = scenario(BarSpec::new(STATE), many(60));
+    let check = |f: &ChartFrame| {
+        assert!(!f.bars.is_empty());
+        for ((band, _), bar) in f.labels.iter().zip(&f.bars) {
+            let n: f64 = band["state".len()..].parse().unwrap();
+            assert_eq!(bar.value, Some(n + 1.0), "{band}");
+        }
+    };
+    s.surface = Surface::new(20.0, 12.0).dots(1.0, 8.0);
+    let narrow = s.frame();
+    check(&narrow);
+    s.surface = Surface::new(120.0, 12.0).dots(1.0, 8.0);
+    let wide = s.frame();
+    check(&wide);
+    assert!(wide.bars.len() > narrow.bars.len(), "more bands show");
+}
+
+#[test]
+fn an_edit_re_reads_the_figures_it_changed() {
+    let sum = vec![AggregateValue::of(SECS, "sum")];
+    let mut s = scenario(
+        BarSpec::new(STATE).y(sum),
+        jobs(&[("done", "build", 2), ("queued", "build", 1)]),
+    );
+    assert_eq!(
+        counts(&s.frame()),
+        named(&[("done", 20.0), ("queued", 10.0)])
+    );
+    s.edit(0, SECS, |job| job.2 = 55);
+    let f = s.frame();
+    assert_eq!(counts(&f), named(&[("done", 65.0), ("queued", 10.0)]));
+    assert!(f.damage.marks);
 }
