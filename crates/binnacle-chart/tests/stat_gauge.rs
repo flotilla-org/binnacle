@@ -265,3 +265,21 @@ fn a_gauge_is_hovered_anywhere_on_its_ring_or_its_track_and_gives_a_tooltip() {
     assert_eq!(tip.mark, f.bars[0].id());
     assert_eq!(tip.title, "alpha");
 }
+
+#[test]
+fn a_plot_narrower_than_a_ring_still_shows_one_smaller() {
+    // One gauge on 8 characters, below a ring's least width of 10.
+    let whole = GaugeSpec::new(vec![AggregateValue::count()]);
+    let mut s = scenario(whole, hosts(&FLEET), 8.0, 6.0);
+    let f = settled(&mut s);
+    assert_eq!(f.arcs.len(), 1);
+    assert!(f.scrollbar.is_none(), "one gauge has nothing to scroll");
+    let b = f.arcs[0].bounds();
+    assert!(b.x >= 0.0 && b.x + b.width <= 8.0, "{b:?}");
+    // A gauge per host: one in view at a time, scrolling to the others.
+    let spec = GaugeSpec::new(vec![AggregateValue::of(LOAD, "maximum")]).label(HOST);
+    let mut s = scenario(spec, hosts(&FLEET), 8.0, 6.0);
+    let f = settled(&mut s);
+    assert_eq!(rings(&f), vec![(0.2, "alpha".to_owned())]);
+    assert!(f.scrollbar.is_some() && f.thumb.size < 1.0);
+}

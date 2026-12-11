@@ -162,8 +162,10 @@ impl Chart {
     /// series, and to an edge (Home or End, on either axis) to the first or
     /// last band; Space (`TypeText(" ")`) picks, Activate activates, Cancel
     /// clears picks. The row menu opens only on a raw mark, so
-    /// `OpenRowMenu` does nothing on bars. While a `Locate` is out, moves
-    /// and Activate are dropped.
+    /// `OpenRowMenu` does nothing on bars. With nothing focused, the first
+    /// move focuses the first band in view whatever its direction, and an
+    /// edge move goes on to that edge. While a `Locate` is out, moves and
+    /// Activate are dropped.
     pub fn action(&mut self, action: &Action) {
         match action {
             Action::MoveFocus {

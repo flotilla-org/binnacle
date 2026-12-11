@@ -12,6 +12,16 @@ use crate::snapshot::{ArcMark, BarMark, MarkId, TextPlacement};
 use crate::spec::{ChartSpec, GaugeStyle};
 use crate::text::TextStyle;
 
+/// A bar gauge's line, before its texts are measured.
+struct Line {
+    mark: MarkId,
+    y: f32,
+    label: String,
+    value: String,
+    plotted: Option<f64>,
+    pending: bool,
+}
+
 /// The least width of a half-ring gauge, in characters.
 const RING_CHARS: f32 = 10.0;
 
@@ -62,7 +72,9 @@ impl Chart {
         // A line of gauges per value down the plot, or a ring per value at
         // least `RING_CHARS` wide across it; past the plot they scroll,
         // with a column or a line kept for the scrollbar.
-        let least = values * RING_CHARS * cw;
+        // A band never wider than the plot, so a plot narrower than one
+        // ring's least width still shows a smaller ring rather than none.
+        let least = (values * RING_CHARS * cw).min(width.max(0.0));
         let scrolls = match vertical {
             true => count * values * lh > height,
             false => gauge && count * least > width,
@@ -83,7 +95,7 @@ impl Chart {
         };
         let (extent, band) = match (gauge, vertical) {
             (true, true) => (height, values * lh),
-            (true, false) => (width, (width / count.max(1.0)).max(least)),
+            (true, false) => (width, (width / count.max(1.0)).max(least).min(width)),
             _ => (width, width),
         };
         self.bands.set_extent(extent);
@@ -189,17 +201,20 @@ impl Chart {
                         continue;
                     }
                     let (value, plotted, pending) = self.figure(row, c);
-                    let label = self.gauge_label(row, c);
-                    lines.push((key, col, y, label, value, plotted, pending));
+                    lines.push(Line {
+                        mark: MarkId { key, series: col },
+                        y,
+                        label: self.gauge_label(row, c),
+                        value,
+                        plotted,
+                        pending,
+                    });
                 }
             }
-            let measure = |me: &mut Chart, t: &str, style| me.measurer.width(t, style);
             let widths: Vec<(f32, f32)> = (lines.iter())
                 .map(|l| {
-                    (
-                        measure(self, &l.3, TextStyle::Label),
-                        measure(self, &l.4, TextStyle::Value),
-                    )
+                    let label = self.measurer.width(&l.label, TextStyle::Label);
+                    (label, self.measurer.width(&l.value, TextStyle::Value))
                 })
                 .collect();
             let label_w = widths
@@ -214,11 +229,17 @@ impl Chart {
                 .min(p.width * 0.3);
             let x0 = snap_x(p.x + label_w + cw);
             let x1 = snap_x(p.x + p.width - value_w - cw);
-            for ((key, col, y, label, value, plotted, pending), (lw, vw)) in
-                lines.into_iter().zip(widths)
-            {
+            for (line, (lw, vw)) in lines.into_iter().zip(widths) {
+                let Line {
+                    mark,
+                    y,
+                    label,
+                    value,
+                    plotted,
+                    pending,
+                } = line;
+                let (key, col) = (mark.key, mark.series);
                 let paint = self.paint(col);
-                let mark = MarkId { key, series: col };
                 if x1 > x0 {
                     let track = Rect {
                         x: x0,
