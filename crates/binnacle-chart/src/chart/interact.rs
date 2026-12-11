@@ -88,6 +88,9 @@ impl Chart {
         }
         let mut spec = self.spec.view_spec();
         spec.rows.filter = rows_filter(&self.linked, bound.filter);
+        // While unavailable the chart asks for nothing, so the host's view
+        // is still the last one asked for: a binding that comes back to
+        // the same value needs no new request.
         if self.requested.as_ref() != Some(&spec) {
             self.requested = Some(spec.clone());
             self.effects
@@ -127,6 +130,8 @@ impl Chart {
     /// (`TypeText(" ")`) picks, Activate activates, Cancel clears picks.
     /// The row menu opens only on a raw mark, so `OpenRowMenu` does nothing
     /// on bars. While a `Locate` is out, moves and Activate are dropped.
+    /// Activate also does nothing until the focused band's label is in the
+    /// Window, since a Drill-Down Spec lists it.
     pub fn action(&mut self, action: &Action) {
         match action {
             Action::MoveFocus {
