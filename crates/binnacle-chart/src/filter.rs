@@ -38,18 +38,20 @@ impl Binder<'_> {
         bound
     }
 
-    fn text(&mut self, text: &str) -> String {
+    /// The text a whole-text variable is bound to; `None` for one bound
+    /// to a blank, whose condition is dropped.
+    fn text(&mut self, text: &str) -> Option<String> {
         match self.value(text) {
-            Some(Value::Text(t)) => t,
-            Some(Value::Blank) => String::new(),
-            None => text.to_owned(),
+            Some(Value::Text(t)) => Some(t),
+            Some(Value::Blank) => None,
+            None => Some(text.to_owned()),
         }
     }
 
-    fn query(&mut self, query: &TextQuery) -> TextQuery {
+    fn query(&mut self, query: &TextQuery) -> Option<TextQuery> {
         let mut query = query.clone();
-        query.text = self.text(&query.text);
-        query
+        query.text = self.text(&query.text)?;
+        Some(query)
     }
 }
 
@@ -57,7 +59,10 @@ impl Binder<'_> {
 /// variable is a whole value whose text is `bind.<name>`: a OneOf element,
 /// a Text Query's text or a Native condition. Text inside a longer value is
 /// never read. A Comparison's scalars are numbers or dates, so they hold
-/// none. The quick filter is not read: a Drill-Down Spec carries only
+/// none. A Text Query or Native condition whose variable is bound to a
+/// blank is dropped, so a blank binding there narrows nothing, as the
+/// "any" choice of a dashboard's picker; in a OneOf a blank keeps the
+/// blank rows, as it does written out. The quick filter is not read: a Drill-Down Spec carries only
 /// Conditions, so a chart filtered by a quick query could not drill into
 /// the rows it drew.
 pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> Bound {
@@ -65,10 +70,12 @@ pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> B
         bindings,
         unbound: Vec::new(),
     };
+    // A Condition Tree is a flat `All` today, so its conditions are all
+    // there is to carry over.
     let conditions: Vec<Condition> = (filter.conditions.conditions().iter())
-        .map(|c| {
+        .filter_map(|c| {
             let kind = match &c.kind {
-                ConditionKind::Text(q) => ConditionKind::Text(binder.query(q)),
+                ConditionKind::Text(q) => ConditionKind::Text(binder.query(q)?),
                 ConditionKind::OneOf(values) => ConditionKind::OneOf(
                     (values.iter())
                         .map(|v| match v {
@@ -77,12 +84,12 @@ pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> B
                         })
                         .collect(),
                 ),
-                ConditionKind::Native(n) => ConditionKind::Native(binder.text(n)),
+                ConditionKind::Native(n) => ConditionKind::Native(binder.text(n)?),
                 other => other.clone(),
             };
             let mut c = c.clone();
             c.kind = kind;
-            c
+            Some(c)
         })
         .collect();
     let mut unbound = binder.unbound;

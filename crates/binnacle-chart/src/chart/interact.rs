@@ -96,7 +96,8 @@ impl Chart {
     }
 
     /// The mark nearest the point (`x`, `y`) in the plot, by its distance
-    /// from each bar drawn; `None` outside the plot or with no bars. Any
+    /// from each bar drawn (a scan, over at most `MAX_SERIES` bars a band
+    /// in view); `None` outside the plot or with no bars. Any
     /// point in the plot has a nearest bar, so a pointer over the empty
     /// space above a short bar, or between bands, still shows a tooltip.
     pub fn hit(&self, x: f32, y: f32) -> Option<MarkId> {
@@ -122,9 +123,10 @@ impl Chart {
 
     /// A semantic input, as the Grid's keymap maps keys: a focus move along
     /// the columns steps along x, along the rows between series, and to an
-    /// edge (Home or End, on either axis) to the first or last band; Space (`TypeText(" ")`) picks,
-    /// Activate activates, Cancel clears picks. The row menu opens only on
-    /// a raw mark, so `OpenRowMenu` does nothing on bars.
+    /// edge (Home or End, on either axis) to the first or last band; Space
+    /// (`TypeText(" ")`) picks, Activate activates, Cancel clears picks.
+    /// The row menu opens only on a raw mark, so `OpenRowMenu` does nothing
+    /// on bars. While a `Locate` is out, moves and Activate are dropped.
     pub fn action(&mut self, action: &Action) {
         match action {
             Action::MoveFocus {

@@ -475,3 +475,47 @@ fn every_snapshot_carries_the_data_as_text() {
     );
     let _: MarkId = f.bars[0].id();
 }
+
+#[test]
+fn a_variable_bound_to_a_blank_in_a_text_query_narrows_nothing() {
+    let on_state = Condition::text(STATE, TextQuery::new("bind.state"));
+    let filter = FilterSpec::default().with_conditions(ConditionTree::from(vec![on_state]));
+    let mut s = scenario(BarSpec::new(STATE).filter(filter), four_states());
+    s.chart
+        .set_binding("state", Some(Listed::Text("run".into())));
+    assert_eq!(counts(&s.frame()), named(&[("running", 4.0)]));
+    // A blank binding drops the condition: every state, as "any" would.
+    s.chart.set_binding("state", Some(Listed::Blank));
+    let f = s.frame();
+    assert!(f.unbound.is_empty());
+    let all = [
+        ("done", 4.0),
+        ("failed", 2.0),
+        ("queued", 1.0),
+        ("running", 4.0),
+    ];
+    assert_eq!(counts(&f), named(&all));
+}
+
+#[test]
+fn a_slice_whose_band_leaves_stays_picked_and_shows_when_it_returns() {
+    let mut s = scenario(BarSpec::new(STATE), four_states());
+    s.frame();
+    for action in [RIGHT, RIGHT] {
+        s.act(action);
+    }
+    s.frame();
+    s.act(space());
+    let slice = s.chart.slices().to_vec();
+    assert_eq!(s.frame().flagged(|b| b.flags.picked).len(), 1);
+    // Failed leaves the data: its Slice is kept, drawn on nothing.
+    s.replace(jobs(&[("done", "build", 3), ("running", "build", 2)]));
+    let f = s.frame();
+    assert_eq!(s.chart.slices(), slice);
+    assert!(f.flagged(|b| b.flags.picked).is_empty());
+    // Back with the same Key, it shows picked again.
+    s.replace(four_states());
+    let picked = s.frame().flagged(|b| b.flags.picked);
+    assert_eq!(picked.len(), 1);
+    assert_eq!(picked[0].0, "failed");
+}
