@@ -92,6 +92,7 @@ fn focus_slices_and_picks_survive_updates_that_keep_their_keys(tc: TestCase) {
         assert_eq!(s.chart.slices(), [mark]);
         assert_eq!(s.chart.picks(), picks);
         if let Some(bar) = f.bars.iter().find(|b| b.id() == mark) {
+            // Picked as a Slice; the row picks never shade a bar.
             assert!(bar.flags.focused && bar.flags.picked, "{bar:?}");
         }
         assert!(f.bars.iter().filter(|b| b.flags.focused).count() <= 1);

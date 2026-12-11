@@ -53,16 +53,18 @@ impl Binder<'_> {
     }
 }
 
-/// `filter` with each variable replaced by its binding. A variable is a
-/// whole value whose text is `bind.<name>`: a OneOf element, a Text
-/// Query's text or a Native condition. Text inside a longer value is never
-/// read. A Comparison's scalars are numbers or dates, so they hold none.
+/// `filter`'s Conditions with each variable replaced by its binding. A
+/// variable is a whole value whose text is `bind.<name>`: a OneOf element,
+/// a Text Query's text or a Native condition. Text inside a longer value is
+/// never read. A Comparison's scalars are numbers or dates, so they hold
+/// none. The quick filter is not read: a Drill-Down Spec carries only
+/// Conditions, so a chart filtered by a quick query could not drill into
+/// the rows it drew.
 pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> Bound {
     let mut binder = Binder {
         bindings,
         unbound: Vec::new(),
     };
-    let quick = filter.quick.as_ref().map(|q| binder.query(q));
     let conditions: Vec<Condition> = (filter.conditions.conditions().iter())
         .map(|c| {
             let kind = match &c.kind {
@@ -86,17 +88,17 @@ pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> B
     let mut unbound = binder.unbound;
     unbound.sort();
     Bound {
-        filter: (FilterSpec::default().with_quick(quick))
-            .with_conditions(ConditionTree::from(conditions)),
+        filter: FilterSpec::default().with_conditions(ConditionTree::from(conditions)),
         unbound,
     }
 }
 
 /// The rows filter a chart asks for: the linked view's conditions, then its
-/// own bound filter's.
+/// own bound filter's. Every filter in force is a Condition, so a
+/// Drill-Down Spec can carry them all.
 pub(crate) fn rows_filter(linked: &[Condition], own: FilterSpec) -> FilterSpec {
     let conditions: Vec<Condition> = (linked.iter().cloned())
         .chain(own.conditions.conditions().iter().cloned())
         .collect();
-    (FilterSpec::default().with_quick(own.quick)).with_conditions(ConditionTree::from(conditions))
+    FilterSpec::default().with_conditions(ConditionTree::from(conditions))
 }

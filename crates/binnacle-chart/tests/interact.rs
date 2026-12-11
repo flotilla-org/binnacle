@@ -238,6 +238,11 @@ fn row_picks_round_trip_survive_updates_and_esc_clears_them() {
         picks,
         "picks are Keys, kept through updates"
     );
+    // Row picks are row Keys: a pick never shades an aggregated bar, even
+    // one equal to a band's Key. They show on raw marks (#486).
+    let bands: Vec<Key> = s.frame().bars.iter().map(|b| b.key).collect();
+    s.chart.set_picks(bands.clone());
+    assert!(s.frame().bars.iter().all(|b| !b.flags.picked));
     s.act(Action::Cancel);
     assert_eq!(s.take_effects(), [ChartEffect::PicksChanged(vec![])]);
     assert!(s.chart.picks().is_empty());
@@ -364,10 +369,16 @@ fn an_unbound_variable_makes_the_chart_unavailable_until_bound() {
     // 3; test 1 has none), failed 1, running 1 + 1, queued none; and only
     // done and running have an "n".
     assert_eq!(counts(&f), named(&[("done", 1.0), ("running", 2.0)]));
+    s.act(RIGHT);
+    s.frame();
+    s.take_effects();
     s.chart.set_binding("host", None);
     let f = s.frame();
     assert_eq!(f.unbound, ["host"]);
     assert!(f.bars.is_empty(), "unbound again, the chart draws nothing");
+    // Its last View Spec is no longer in force, so Enter drills nowhere.
+    s.act(Action::Activate);
+    assert_eq!(s.take_effects(), []);
 }
 
 #[test]

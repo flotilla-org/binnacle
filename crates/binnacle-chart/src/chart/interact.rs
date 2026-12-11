@@ -2,7 +2,7 @@
 //! picks and slices, activation, and the filter wiring.
 
 use binnacle_core::{
-    Action, Condition, DrillDown, FocusStep, Key, Located, Position, Value as Listed,
+    Action, Axis, Condition, DrillDown, FocusStep, Key, Located, Position, Value as Listed,
 };
 use binnacle_format::{FormatOptions, Role, Value, format_stable};
 
@@ -137,7 +137,7 @@ impl Chart {
         }
     }
 
-    fn move_focus(&mut self, axis: binnacle_core::Axis, by: FocusStep, forward: bool) {
+    fn move_focus(&mut self, axis: Axis, by: FocusStep, forward: bool) {
         let count = self.bands.measure().count();
         let columns = self.cols.keys.len();
         if count == 0 || columns == 0 {
@@ -157,14 +157,14 @@ impl Chart {
         };
         match (axis, by) {
             (_, FocusStep::Edge) => focus.position = if forward { count - 1 } else { 0 },
-            (binnacle_core::Axis::Cols, FocusStep::Item) => {
+            (Axis::Cols, FocusStep::Item) => {
                 focus.position = step(focus.position, 1, count - 1);
             }
-            (binnacle_core::Axis::Cols, FocusStep::Page) => {
+            (Axis::Cols, FocusStep::Page) => {
                 let page = (self.bands.strip().len() as u64).max(1);
                 focus.position = step(focus.position, page, count - 1);
             }
-            (binnacle_core::Axis::Rows, _) => {
+            (Axis::Rows, _) => {
                 focus.column = step(focus.column as u64, 1, columns as u64 - 1) as usize;
             }
         }
@@ -222,6 +222,8 @@ impl Chart {
             return;
         }
         let position = match at {
+            // Found keeps the Key: the band at `p` is the focused one, and
+            // the next Window gives focus its Key again from there.
             Located::Found(p) => p,
             Located::Gone { suggest } => {
                 focus.key = None;
@@ -288,6 +290,11 @@ impl Chart {
         let (Some(mark), Some(focus)) = (self.focus(), self.focus) else {
             return;
         };
+        // An unavailable chart's requested View Spec is the last it could
+        // ask for, not the filters now in force.
+        if !self.unbound.is_empty() {
+            return;
+        }
         if let Some(drill_down) = self.drill_down(focus) {
             self.effects
                 .push_back(ChartEffect::Activated { mark, drill_down });

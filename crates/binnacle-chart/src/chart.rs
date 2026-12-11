@@ -664,8 +664,9 @@ impl Chart {
                         pending,
                         hovered: self.hovered == Some(MarkId { key, series: col }),
                         focused: focused == Some(MarkId { key, series: col }),
-                        picked: self.slices.contains(&MarkId { key, series: col })
-                            || self.picks.contains(&key),
+                        // Row picks hold row Keys, never a band's: they show
+                        // on raw marks only (#486).
+                        picked: self.slices.contains(&MarkId { key, series: col }),
                     },
                 });
             }
