@@ -186,6 +186,21 @@ fn while_focus_waits_for_its_band_enter_and_moves_wait_too() {
         "{effects:?}"
     );
     assert!(effects.iter().any(|e| matches!(e, ChartEffect::Locate(_))));
+    // A Window that has queued again ends the wait, with no answer: Enter
+    // drills into queued.
+    let mut back = keys.clone();
+    back[at.unwrap()] = f.bar("queued", "build").unwrap().key;
+    s.chart.set_window(Axis::Rows, 0, &back);
+    s.chart.set_labels(Axis::Rows, 0, &labels);
+    s.act(Action::Activate);
+    let effects: Vec<ChartEffect> = std::iter::from_fn(|| s.chart.poll_effect()).collect();
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, ChartEffect::Activated { .. })),
+        "{effects:?}"
+    );
+    s.chart.set_window(Axis::Rows, 0, &keys);
     // Answered (the made-up Key is gone), focus keeps its Position; once
     // the source's own Window is back, it is on queued, unmoved by the step.
     s.frame();

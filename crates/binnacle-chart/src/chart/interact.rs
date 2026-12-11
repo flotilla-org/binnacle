@@ -197,7 +197,12 @@ impl Chart {
         }
         match focus.key {
             Some(k) => match m.position_of(k) {
-                Some(at) => focus.position = at,
+                // A Window that holds the band ends any wait for `located`,
+                // whose late answer is then ignored.
+                Some(at) => {
+                    focus.position = at;
+                    self.locating = None;
+                }
                 None if self.locating != Some(k) => {
                     self.locating = Some(k);
                     self.effects.push_back(ChartEffect::Locate(k));
