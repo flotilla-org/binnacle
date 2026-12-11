@@ -65,6 +65,17 @@ fn fixed(name: &str) -> Option<i32> {
     (h <= 18 && m < 60).then_some(sign * (h * 3600 + m * 60))
 }
 
+/// Whether `bucket` is one this crate buckets by, its parameters valid and
+/// its zone, if it names one, resolved by `zones`; `dates` says whether the
+/// field it buckets holds datetimes (else numbers).
+pub fn buckets_by(bucket: &Bucket, dates: bool, zones: &Zones) -> bool {
+    match Bucketing::parse(bucket, zones) {
+        Some(Bucketing::Interval { .. }) => dates,
+        Some(Bucketing::Width { .. }) => !dates,
+        None => false,
+    }
+}
+
 /// A bucket parsed and its zone resolved: what a level's values are
 /// bucketed by.
 #[derive(Clone)]

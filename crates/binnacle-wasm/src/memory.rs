@@ -10,14 +10,13 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::rc::Rc;
 
 use binnacle_core::{
-    Axis, ChangeNotice, Depth, Expand, FilterSpec, Grouping, ItemKind, Key, Located, MoveRefusal,
-    Outline, Position, Scalar, SortColumn, SortSpec, VALUES_FIELD, Value, ViewSpec,
+    Axis, Bucket, ChangeNotice, Depth, Expand, FilterSpec, Grouping, ItemKind, Key, Located,
+    MoveRefusal, Outline, Position, Scalar, SortColumn, SortSpec, VALUES_FIELD, Value, ViewSpec,
 };
 use binnacle_group::{
-    AggregateBackend, Answer, Batch, Figure, GroupingLayer, MemoryAggregates, Reading, Zones,
+    AggregateBackend, Answer, Batch, Figure, GroupingLayer, MemoryAggregates, Reading, buckets_by,
     settle,
 };
 use binnacle_memory::{InMemoryTableSource, MovePolicy, SortKeys};
@@ -26,10 +25,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::codes::{self, axis, position};
 use crate::effect::WireCondition;
-use crate::format::JsZone;
+use crate::format::js_zones;
 use crate::grid::to_js;
-use crate::grouping::{WireGroupOf, WireGrouping, WireItemKind, WireOutline};
-use binnacle_format::Zone;
+use crate::grouping::{WireBucket, WireGroupOf, WireGrouping, WireItemKind, WireOutline};
 
 /// One sort column's keys, staged until [`WebMemory::sort`].
 enum Staged {
@@ -231,22 +229,24 @@ impl WebMemory {
         }
     }
 
+    /// Whether a level over a field of dates (or else numbers) may group
+    /// by `bucket` (`{ name, params? }`): an `interval` over dates in a zone
+    /// [`WebMemory::set_zones`] resolves, or a `width` over numbers.
+    pub fn takes_bucket(&self, bucket: JsValue, dates: bool) -> bool {
+        let Ok(bucket) = serde_wasm_bindgen::from_value::<WireBucket>(bucket) else {
+            return false;
+        };
+        let bucket = Bucket::new(bucket.name, bucket.params);
+        buckets_by(&bucket, dates, &self.reading.zones)
+    }
+
     /// Resolves the zones an `interval` bucket names, beside `UTC` and
     /// fixed offsets, with `resolver`: a function from a zone's name to a
     /// function from ms since the Unix epoch to seconds east of UTC there,
     /// or `undefined` for a name it does not know (through `Intl`, say).
     /// `undefined` resolves only the built-in zones.
     pub fn set_zones(&mut self, resolver: Option<js_sys::Function>) {
-        self.reading.zones = match resolver {
-            Some(resolver) => Zones::new(move |name| {
-                let zone = resolver
-                    .call1(&JsValue::NULL, &JsValue::from_str(name))
-                    .ok()?;
-                let zone = zone.dyn_into::<js_sys::Function>().ok()?;
-                Some(Rc::new(JsZone(Some(zone))) as Rc<dyn Zone>)
-            }),
-            None => Zones::default(),
-        };
+        self.reading.zones = js_zones(resolver);
     }
 
     /// The items on axis `a`: Group Items included while the rows are

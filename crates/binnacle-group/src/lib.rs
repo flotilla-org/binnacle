@@ -12,7 +12,7 @@ mod layer;
 mod memory;
 mod query;
 
-pub use bucket::Zones;
+pub use bucket::{Zones, buckets_by};
 pub use layer::{CACHE, GroupingLayer, SUMMARY_KEY_BIT, Summary, SummaryId, settle};
 pub use memory::{Figure, GroupedMemory, Item, MemoryAggregates, Reading, Window};
 pub use query::{
