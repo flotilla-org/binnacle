@@ -515,6 +515,11 @@ fn buckets_and_aggregates_the_source_cannot_take_are_not_applied() {
         interval("P1D1M", "UTC"),
         interval("PT0S", "UTC"),
         interval("hourly", "UTC"),
+        // Durations too long to bucket a date by, rather than a panic.
+        interval("P9999999999999D", "UTC"),
+        interval("P9999999999999W", "UTC"),
+        interval("P999999999999M", "UTC"),
+        interval("P10001Y", "UTC"),
         Level::bucketed(NUMBER, Bucket::width(0.0, None)),
         Level::bucketed(NUMBER, Bucket::interval("PT1H", "UTC")),
         Level::bucketed(DATE, Bucket::width(1.0, None)),

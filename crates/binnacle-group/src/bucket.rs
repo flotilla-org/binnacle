@@ -103,6 +103,28 @@ pub(crate) enum Step {
 /// (`PT1H30M`, `PT15S`), a fixed length, or one calendar unit (`P1D`,
 /// `P2W`, `P1M`, `P1Y`). Anything else, or a zero length, is none.
 pub(crate) fn duration(text: &str) -> Option<Step> {
+    duration_of(text).filter(|step| step.span().is_some_and(|s| s <= MAX_SPAN))
+}
+
+/// The longest duration a bucket takes, in seconds: 10,000 years, past
+/// which bucketing a date's seconds could overflow.
+const MAX_SPAN: i64 = 10_000 * 366 * 86_400;
+
+impl Step {
+    /// About how many seconds the step spans, a month counted as 31 days;
+    /// `None` past what an `i64` holds.
+    fn span(self) -> Option<i64> {
+        match self {
+            Step::Seconds(n) => Some(n),
+            Step::Days(n) => n.checked_mul(86_400),
+            Step::Weeks(n) => n.checked_mul(7 * 86_400),
+            Step::Months(n) => n.checked_mul(31 * 86_400),
+        }
+    }
+}
+
+/// `text` as an ISO 8601 duration a bucket takes, however long.
+fn duration_of(text: &str) -> Option<Step> {
     let rest = text.strip_prefix('P')?;
     let (date, time) = match rest.split_once('T') {
         Some((date, time)) => (date, Some(time)),
@@ -176,6 +198,8 @@ impl Bucketing {
 
     /// The group a value of `scalar` falls in, named by its bucket's start;
     /// a blank, or a value of the other kind, is the blank group.
+    /// A width's start is written as the shortest decimal that reads back
+    /// as that float, so a fractional width may name a group `0.30000000000000004`.
     pub(crate) fn group(&self, scalar: Option<Scalar>) -> Value {
         match (self, scalar) {
             (Bucketing::Width { width, origin }, Some(Scalar::Number(x))) if x.is_finite() => {
@@ -232,7 +256,9 @@ fn local_floor(step: Step, at: i64) -> i64 {
 /// time `floor`, where `secs`, at or after it, is one such instant.
 fn first_at_or_after(zone: &dyn Zone, floor: i64, secs: i64) -> i64 {
     // Each instant that reads exactly `floor`, by an offset in force near
-    // it; the earliest is the start. A skipped local time has none.
+    // it; the earliest is the start. A skipped local time has none. This
+    // assumes no zone changes its offset twice within a day of `floor`,
+    // which holds for real zones.
     let near = [secs, floor, floor - 93_600, floor + 93_600];
     let mut offsets: Vec<i64> = Vec::new();
     for at in near {
