@@ -132,12 +132,16 @@ fn a_pin_outside_the_window_draws_once_placed() {
     assert_eq!(axis.pins(Edge::Leading).collect::<Vec<_>>(), [Key(500)]);
 
     axis.place_pin(Key(500), Some(500));
+    // The scrolling Strip leaves its Position out from now on.
+    assert!(axis.measure().skipped(500));
+    assert_eq!(axis.pinned_at(500), Some(Key(500)));
     frame(&mut axis);
     assert_eq!(drawn(&axis)[0], (500, 10.0, 10.0));
     assert_eq!(axis.strip()[0].offset, 20.0);
 
     // Gone from the axis, it sleeps until it comes back.
     axis.place_pin(Key(500), None);
+    assert!(!axis.measure().skipped(500));
     frame(&mut axis);
     assert!(axis.pinned_strip(Edge::Leading).is_empty());
     assert_eq!(axis.pins(Edge::Leading).count(), 1);
