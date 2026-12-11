@@ -163,6 +163,10 @@ fn a_gauge_per_group_fills_its_half_ring_over_the_range_and_follows_the_rows() {
     let mut s = scenario(whole, hosts(&FLEET), 30.0, 8.0);
     let f = settled(&mut s);
     assert_eq!(f.arcs.len(), 1);
+    // Without a unit the range runs to a round number at or above the
+    // greatest value, so the one gauge is more than half full.
+    let share = f.arcs[0].fraction;
+    assert!(share > 0.5 && share <= 1.0, "{share}");
     assert_eq!(f.texts(TextStyle::Label), vec!["Count"]);
     assert_eq!(f.texts(TextStyle::Value), vec!["3"]);
 }
