@@ -362,7 +362,9 @@ fn an_unbound_variable_makes_the_chart_unavailable_until_bound() {
     // done and running have an "n".
     assert_eq!(counts(&f), named(&[("done", 1.0), ("running", 2.0)]));
     s.chart.set_binding("host", None);
-    assert_eq!(s.frame().unbound, ["host"]);
+    let f = s.frame();
+    assert_eq!(f.unbound, ["host"]);
+    assert!(f.bars.is_empty(), "unbound again, the chart draws nothing");
 }
 
 #[test]
