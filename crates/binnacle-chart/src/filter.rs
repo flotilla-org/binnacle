@@ -62,9 +62,9 @@ impl Binder<'_> {
 /// none. A Text Query or Native condition whose variable is bound to a
 /// blank is dropped, so a blank binding there narrows nothing, as the
 /// "any" choice of a dashboard's picker; in a OneOf a blank keeps the
-/// blank rows, as it does written out. The quick filter is not read: a Drill-Down Spec carries only
-/// Conditions, so a chart filtered by a quick query could not drill into
-/// the rows it drew.
+/// blank rows, as it does written out. The quick filter is not read: a
+/// Drill-Down Spec carries only Conditions, so a chart filtered by a quick
+/// query could not drill into the rows it drew.
 pub(crate) fn bind(filter: &FilterSpec, bindings: &BTreeMap<String, Value>) -> Bound {
     let mut binder = Binder {
         bindings,
