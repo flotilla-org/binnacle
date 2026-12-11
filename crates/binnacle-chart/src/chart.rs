@@ -214,6 +214,12 @@ pub struct Chart {
     summary: ChartSummary,
 }
 
+/// The row of the Window holding `position`, or `None` before the Window
+/// starts. A Strip item with a Key is always in the Window.
+fn window_row(position: Position, window: Position) -> Option<usize> {
+    position.checked_sub(window).map(|row| row as usize)
+}
+
 impl Chart {
     /// A chart of `spec`, which asks for its Grouping at once, unless its
     /// filter has variables to bind.
@@ -750,7 +756,9 @@ impl Chart {
         let strip: Vec<_> = self.bands.strip().to_vec();
         for item in &strip {
             let Some(key) = item.key else { continue };
-            let row = (item.position - window) as usize;
+            let Some(row) = window_row(item.position, window) else {
+                continue;
+            };
             let slot = item.size * BAR_SHARE / cols.len().max(1) as f32;
             let start = plot.x + item.offset + item.size * (1.0 - BAR_SHARE) / 2.0;
             for (c, &col) in cols.iter().enumerate() {
@@ -797,7 +805,7 @@ impl Chart {
             .filter_map(|item| {
                 let label = self
                     .labels
-                    .get((item.position - window) as usize)?
+                    .get(window_row(item.position, window)?)?
                     .as_ref()?;
                 Some((item.position, item.offset, item.size, self.stable(label, x)))
             })

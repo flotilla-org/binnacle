@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 use binnacle_core::Rect;
 use binnacle_format::Value;
 
-use super::{Chart, Geometry, Marks, number};
+use super::{Chart, Geometry, Marks, number, window_row};
 use crate::scale::Scale;
 use crate::snapshot::{ArcMark, BarMark, MarkId, TextPlacement};
 use crate::spec::{ChartSpec, GaugeStyle};
@@ -194,7 +194,9 @@ impl Chart {
             let mut lines = Vec::new();
             for item in &strip {
                 let Some(key) = item.key else { continue };
-                let row = (item.position - window) as usize;
+                let Some(row) = window_row(item.position, window) else {
+                    continue;
+                };
                 for (c, &col) in cols.iter().enumerate() {
                     let y = p.y + item.offset + c as f32 * lh;
                     if y < p.y - 1e-3 || y + lh > p.y + p.height + 1e-3 {
@@ -281,7 +283,9 @@ impl Chart {
         let aspect = self.aspect();
         for item in &strip {
             let Some(key) = item.key else { continue };
-            let row = (item.position - window) as usize;
+            let Some(row) = window_row(item.position, window) else {
+                continue;
+            };
             let slot = item.size / cols.len().max(1) as f32;
             for (c, &col) in cols.iter().enumerate() {
                 let left = p.x + item.offset + c as f32 * slot;
