@@ -184,6 +184,37 @@ fn a_header_must_be_finite_and_not_negative() {
 }
 
 #[test]
+fn an_extent_that_is_negative_or_not_finite_counts_as_zero() {
+    let mut axis = band();
+    frame(&mut axis);
+    for bad in [-5.0, f32::NAN, f32::INFINITY] {
+        axis.set_extent(100.0);
+        assert!(axis.set_extent(bad), "{bad}");
+        assert_eq!(axis.extent(), 0.0, "{bad}");
+        frame(&mut axis);
+        assert!(drawn(&axis).is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn a_pin_past_a_new_count_is_listed_but_not_drawn() {
+    let mut axis = band();
+    frame(&mut axis);
+    assert!(axis.pin(Edge::Leading, Key(7)));
+    frame(&mut axis);
+    assert_eq!(axis.pinned_strip(Edge::Leading).len(), 1);
+    axis.set_count(5);
+    axis.clamp_anchor();
+    // Its Position is past the count: still a pin, drawn nowhere.
+    assert_eq!(axis.pins(Edge::Leading).collect::<Vec<_>>(), [Key(7)]);
+    axis.layout();
+    assert!(axis.pinned_strip(Edge::Leading).is_empty());
+    frame(&mut axis);
+    assert!(axis.pinned_strip(Edge::Leading).is_empty());
+    assert_eq!(drawn(&axis).len(), 5);
+}
+
+#[test]
 fn a_new_count_empties_the_window() {
     let mut axis = band();
     frame(&mut axis);

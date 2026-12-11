@@ -145,9 +145,16 @@ impl AxisState {
         self.extent
     }
 
-    /// Sets the viewport's length along the axis. The anchor is kept until
-    /// [`AxisState::clamp_anchor`]. Returns whether it changed.
+    /// Sets the viewport's length along the axis. A negative or non-finite
+    /// length counts as zero, as [`crate::Viewport::extent`] counts it. The
+    /// anchor is kept until [`AxisState::clamp_anchor`]. Returns whether it
+    /// changed.
     pub fn set_extent(&mut self, extent: f32) -> bool {
+        let extent = if extent.is_finite() {
+            extent.max(0.0)
+        } else {
+            0.0
+        };
         if self.extent == extent {
             return false;
         }
