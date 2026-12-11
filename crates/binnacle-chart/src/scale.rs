@@ -10,6 +10,10 @@ pub(crate) struct Scale {
     pub ticks: Vec<f64>,
 }
 
+/// The largest magnitude a scale reaches. A value beyond it is drawn at the
+/// scale's edge: past it, the domain's width and its rounded ends overflow.
+const LIMIT: f64 = 1e300;
+
 /// The round step at least `raw`.
 fn nice(raw: f64) -> f64 {
     let magnitude = 10f64.powf(raw.log10().floor());
@@ -31,7 +35,7 @@ impl Scale {
     /// steps if every value is whole.
     pub fn new(values: impl Iterator<Item = f64>, intervals: usize) -> Scale {
         let (mut lo, mut hi, mut whole) = (0.0f64, 0.0f64, true);
-        for v in values.filter(|v| v.is_finite()) {
+        for v in (values.filter(|v| v.is_finite())).map(|v| v.clamp(-LIMIT, LIMIT)) {
             lo = lo.min(v);
             hi = hi.max(v);
             whole &= v.fract() == 0.0;
@@ -64,9 +68,44 @@ impl Scale {
         }
     }
 
-    /// Where `v` falls between `start` (for `hi`) and `end` (for `lo`).
+    /// Where `v` falls between `start` (for `hi`) and `end` (for `lo`); a
+    /// value outside the scale falls at its edge.
     pub fn at(&self, v: f64, start: f32, end: f32) -> f32 {
-        let share = (self.hi - v) / (self.hi - self.lo);
+        let share = (self.hi - v.clamp(self.lo, self.hi)) / (self.hi - self.lo);
         start + ((f64::from(end) - f64::from(start)) * share) as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Scale;
+
+    #[test]
+    fn extreme_values_give_a_few_finite_ticks() {
+        for values in [
+            vec![f64::MAX],
+            vec![-f64::MAX],
+            vec![-f64::MAX, f64::MAX],
+            vec![1.7e308, -3.0],
+            vec![f64::MIN_POSITIVE],
+            vec![1e-300, 2e-300],
+        ] {
+            for intervals in [1, 4, 10] {
+                let s = Scale::new(values.iter().copied(), intervals);
+                assert!(
+                    s.lo.is_finite() && s.hi.is_finite() && s.hi > s.lo,
+                    "{values:?} {s:?}"
+                );
+                let end = s.at(values[0], 0.0, 10.0);
+                assert!((0.0..=10.0).contains(&end), "{values:?} at {end}");
+                assert!(s.step.is_finite() && s.step > 0.0, "{values:?} {s:?}");
+                assert!(
+                    s.ticks.len() <= intervals + 3,
+                    "{values:?} {}",
+                    s.ticks.len()
+                );
+                assert!(s.ticks.iter().all(|t| t.is_finite()), "{values:?} {s:?}");
+            }
+        }
     }
 }

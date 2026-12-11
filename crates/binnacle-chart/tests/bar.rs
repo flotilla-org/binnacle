@@ -2,7 +2,8 @@
 //! Source as a host feeds it.
 
 use binnacle_chart::{
-    BarSpec, Chart, ChartDamage, ChartEffect, ChartSpec, Paint, Surface, TextMeasure, TextStyle,
+    BarSpec, Chart, ChartDamage, ChartEffect, ChartSpec, EMPTY_LABEL, Paint, Surface, TextMeasure,
+    TextStyle,
 };
 use binnacle_core::{AggregateValue, Grouping, Key, Level};
 use binnacle_group::GroupedMemory;
@@ -326,4 +327,20 @@ fn the_columns_are_read_whole_and_a_partial_answer_is_asked_again() {
     assert_eq!(s.chart.begin_frame(surface).cols, Some(0..2), "asked again");
     let f = s.frame();
     assert_eq!(f.texts(TextStyle::Legend), ["build", "test"]);
+}
+
+#[test]
+fn an_empty_category_is_labelled_empty_beside_the_others() {
+    let mut s = scenario(
+        BarSpec::new(STATE),
+        jobs(&[("", "build", 2), ("done", "build", 1)]),
+    );
+    let f = s.frame();
+    // The band's group value is the empty text; the chart labels it.
+    assert_eq!(counts(&f), named(&[("", 2.0), ("done", 1.0)]));
+    let ticks = f.texts(TextStyle::Tick);
+    assert!(
+        ticks.contains(&EMPTY_LABEL) && !ticks.contains(&""),
+        "{ticks:?}"
+    );
 }
