@@ -304,6 +304,9 @@ fn spec(level: Level, p: f64) -> ViewSpec {
     ViewSpec::default().with_grouping(Some(grouping))
 }
 
+/// A group's order among its siblings and its label.
+type Named = (i64, Value);
+
 /// What the model shows for `rows` grouped by `group` (a group's order
 /// and label, or none for the blank group), the rows in the order `by`
 /// gives (nulls first), then row order: each group in order, its Leaves,
@@ -312,12 +315,12 @@ fn model(
     rows: &[Record],
     p: f64,
     by: impl Fn(&Record) -> [Option<i64>; 2],
-    group: impl Fn(&Record) -> Option<(i64, Value)>,
+    group: impl Fn(&Record) -> Option<Named>,
 ) -> Vec<Item> {
-    let mut keyed: Vec<(Option<(i64, Value)>, usize)> =
+    let mut keyed: Vec<(Option<Named>, usize)> =
         (0..rows.len()).map(|i| (group(&rows[i]), i)).collect();
     keyed.sort_by_key(|&(_, i)| (by(&rows[i]), i));
-    let mut groups: Vec<(Option<(i64, Value)>, Vec<usize>)> = Vec::new();
+    let mut groups: Vec<(Option<Named>, Vec<usize>)> = Vec::new();
     for (g, i) in keyed {
         match groups.iter_mut().find(|(h, _)| *h == g) {
             Some((_, members)) => members.push(i),

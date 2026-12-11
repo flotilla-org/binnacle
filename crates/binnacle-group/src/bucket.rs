@@ -8,12 +8,15 @@ use std::rc::Rc;
 use binnacle_core::{Bucket, Scalar, Value};
 use binnacle_format::{FixedOffset, Timestamp, Zone};
 
+/// A host's lookup from a zone's name to the Zone it names.
+type Resolver = Rc<dyn Fn(&str) -> Option<Rc<dyn Zone>>>;
+
 /// Resolves a zone's name to the Zone it names. `UTC` and fixed offsets
 /// (`+01:00`, `-0530`) are built in; any other name goes to the host's
 /// resolver, if it set one.
 #[derive(Clone, Default)]
 pub struct Zones {
-    resolver: Option<Rc<dyn Fn(&str) -> Option<Rc<dyn Zone>>>>,
+    resolver: Option<Resolver>,
 }
 
 impl fmt::Debug for Zones {
