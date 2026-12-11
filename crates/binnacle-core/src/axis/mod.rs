@@ -86,9 +86,15 @@ struct Unscaled {
 }
 
 impl AxisState {
-    /// An axis as `config` describes it, with no viewport yet. Panics on a
-    /// config [`AxisMeasure::with_size_range`] refuses. A negative header
-    /// counts as none.
+    /// An axis as `config` describes it, with no viewport yet. A negative
+    /// header counts as none, and the default size is clamped into the
+    /// size range.
+    ///
+    /// # Panics
+    ///
+    /// When `default_size` or `min_size` is not positive and finite, `gap`
+    /// is negative or not finite, or `max_size` is not finite or is below
+    /// `min_size`.
     pub fn new(config: AxisConfig) -> Self {
         let measure = AxisMeasure::with_size_range(
             config.count,
@@ -243,8 +249,11 @@ impl AxisState {
     }
 
     /// Empties the Window, as when the Keys may have moved: sizes known by
-    /// Key fall back to the default until it is filled again. Returns what
-    /// changed and whether the Positions the scrolling Strip skips did.
+    /// Key fall back to the default until it is filled again.
+    ///
+    /// Returns what changed, and `true` when the Positions the scrolling
+    /// Strip skips (pins' Positions the Window shows no other Key at)
+    /// changed too, which can happen with an empty [`WindowChange`].
     pub fn clear_window(&mut self) -> (WindowChange, bool) {
         let change = self.measure.set_keys(0, &[]);
         (change, self.sync_pins())
