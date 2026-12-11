@@ -28,6 +28,11 @@ pub trait ChartSource {
     fn figure(&self, row: Key, col: Key) -> Option<Figure>;
     /// Where the item `key` on `axis` is now.
     fn locate(&mut self, axis: Axis, key: Key) -> Located;
+    /// The table's own live row count, where it keeps one apart from the
+    /// rows it holds.
+    fn row_count(&self) -> Option<u64> {
+        None
+    }
 }
 
 impl ChartSource for DescribedSource {
@@ -49,6 +54,11 @@ impl ChartSource for DescribedSource {
 
     fn locate(&mut self, axis: Axis, key: Key) -> Located {
         PumpSource::locate(self, axis, key)
+    }
+
+    /// The `Count` the server last sent.
+    fn row_count(&self) -> Option<u64> {
+        self.status().count.map(|(n, _)| n)
     }
 }
 
@@ -78,6 +88,10 @@ impl<S: ChartSource> ChartSource for Logged<'_, S> {
 
     fn locate(&mut self, axis: Axis, key: Key) -> Located {
         self.source.locate(axis, key)
+    }
+
+    fn row_count(&self) -> Option<u64> {
+        self.source.row_count()
     }
 }
 
@@ -175,6 +189,7 @@ pub fn frame<'c>(
     surface: Surface,
 ) -> ChartSnapshot<'c> {
     let _ = settle(chart, source, 1.0);
+    chart.set_source_count(source.row_count());
     let requests = chart.begin_frame(surface);
     for (axis, range) in [(Axis::Cols, requests.cols), (Axis::Rows, requests.rows)] {
         let Some(range) = range else { continue };
