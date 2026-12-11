@@ -221,3 +221,31 @@ fn gauges_past_the_plot_scroll_and_focus_moving_down_reveals_them() {
     assert_eq!(focused, vec!["h06"]);
     assert_eq!(f.texts(TextStyle::Label).last(), Some(&"h06"));
 }
+
+#[test]
+fn a_gauge_is_hovered_anywhere_on_its_ring_or_its_track_and_gives_a_tooltip() {
+    let spec = GaugeSpec::new(vec![AggregateValue::of(LOAD, "maximum")]).label(HOST);
+    let mut s = scenario(spec, hosts(&FLEET), 60.0, 8.0);
+    let f = settled(&mut s);
+    // Over the middle ring's left end, where it is filled.
+    let ring = f.arcs[1];
+    let b = ring.bounds();
+    s.chart.hover(Some((b.x + 0.5, b.y + b.height - 0.5)));
+    let tip = settled(&mut s).tooltip.expect("a tooltip");
+    assert_eq!(tip.mark, ring.id());
+    assert_eq!(tip.title, "beta");
+    assert_eq!(tip.rows[0].value, "50%");
+
+    // A bar gauge answers over its unfilled track as well as its fill.
+    let bars = GaugeSpec::new(vec![AggregateValue::of(LOAD, "maximum")])
+        .label(HOST)
+        .style(GaugeStyle::Bar);
+    let mut s = scenario(bars, hosts(&FLEET), 40.0, 6.0);
+    let f = settled(&mut s);
+    let track = f.tracks[0];
+    s.chart
+        .hover(Some((track.x + track.width - 0.5, track.y + 0.5)));
+    let tip = settled(&mut s).tooltip.expect("a tooltip");
+    assert_eq!(tip.mark, f.bars[0].id());
+    assert_eq!(tip.title, "alpha");
+}

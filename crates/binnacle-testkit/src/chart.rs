@@ -189,7 +189,10 @@ pub fn frame<'c>(
     surface: Surface,
 ) -> ChartSnapshot<'c> {
     let _ = settle(chart, source, 1.0);
-    chart.set_source_count(source.row_count());
+    // A source with a count of its own keeps the chart's up to date.
+    if let Some(count) = source.row_count() {
+        chart.set_source_count(Some(count));
+    }
     let requests = chart.begin_frame(surface);
     for (axis, range) in [(Axis::Cols, requests.cols), (Axis::Rows, requests.rows)] {
         let Some(range) = range else { continue };
