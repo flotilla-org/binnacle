@@ -150,10 +150,7 @@ fn a_count_stat_shows_the_tables_live_count_past_the_rows_it_holds() {
             .find(|t| t.style == TextStyle::Value)
             .map(|t| t.text)
     };
-    assert_eq!(
-        source.status().count.map(|c| c.0),
-        Some(ROW_CAP as u64 + 50)
-    );
+    assert_eq!(source.status().count.map(|c| c.0), Some(ROW_CAP + 50));
     // The source holds its first ROW_CAP rows; the stat shows the Count.
     assert!(source.status().partial);
     assert_eq!(
