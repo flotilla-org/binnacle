@@ -2522,10 +2522,11 @@ BinnacleDescribedSource *binnacle_described_source_new(BinnacleText table,
 /* A new source for the Subject Picker a PICK_SUBJECT Effect asks for, pick its
  * detail, read with the server's listing (the JSON GET /tables answers): the
  * rows of the pick's view, else of its kind's root table, in src's namespace,
- * narrowed by its where with row.subject bound to its subject. NULL when
- * there is no table, the clause names row.subject and the pick has no
- * subject, or either text is not that JSON. Drive it as any described source,
- * with its own Grid. */
+ * narrowed by its where with row.subject bound to its subject. A view, where
+ * or subject that is not a string counts as none. NULL when there is no
+ * table, the clause names row.subject and the pick has no subject, or either
+ * text is not that JSON. Drive it as any described source, with its own
+ * Grid. */
 BinnacleDescribedSource *binnacle_described_source_picker(BinnacleDescribedSource *src,
                                                           BinnacleText pick,
                                                           BinnacleText listing);
