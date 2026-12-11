@@ -771,9 +771,7 @@ impl Chart {
     /// each band shows several values.
     fn legend_text(&self, col: usize) -> String {
         let values = self.spec.values();
-        let series = match self.spec {
-            ChartSpec::Bar(ref bar) => bar.series,
-        };
+        let series = self.spec.series();
         let label = self.cols.labels.get(col).cloned().flatten();
         // The values level is the innermost column level (`ChartSpec::grouping`),
         // so column `col` shows value `col % values.len()`.
