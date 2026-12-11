@@ -86,6 +86,11 @@ fn a_count_by_phase_follows_upserts_and_deletes_on_the_watch() {
     ];
     let want: BTreeMap<String, f64> = want.iter().map(|&(k, v)| (k.to_owned(), v)).collect();
     assert_eq!(before, want);
+    let surface = Surface::new(60.0, 12.0).dots(1.0, 8.0);
+    let ticks: Vec<String> = (frame(&mut chart, &mut source, surface).texts.iter())
+        .map(|t| t.text.clone())
+        .collect();
+    assert!(ticks.contains(&"(null)".to_owned()), "{ticks:?}");
     fake.push(Step::Upsert {
         table: "jobs".into(),
         row: row(100, "Failed"),
