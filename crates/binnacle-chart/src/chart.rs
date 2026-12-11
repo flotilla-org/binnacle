@@ -180,6 +180,8 @@ pub struct Chart {
     drawn: bool,
     focus: Option<Focus>,
     hovered: Option<MarkId>,
+    /// The source's row picks, as the host last set them: held for raw
+    /// marks to show (#486), and cleared by Esc; no bar reads them.
     picks: Vec<Key>,
     slices: Vec<MarkId>,
     linked: Vec<Condition>,

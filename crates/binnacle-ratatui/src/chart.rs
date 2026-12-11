@@ -104,7 +104,9 @@ const UPPER: [char; 8] = [' ', '▔', '▔', '▀', '▀', '▀', '▀', '▀'];
 /// Draws `snapshot` into `area` of `buf`: the Chart laid out in whole
 /// cells, its bars at eighths of a cell high. The focused or hovered bar
 /// has the focus style behind it down the plot, a picked bar is shaded
-/// `▓`, and the tooltip is a box beside its mark.
+/// `▓`, and the tooltip is a box beside its mark. Only a bar's full cells
+/// can be shaded, as an eighth block has no shaded form, so a pick on a bar
+/// shorter than a cell shows only through the focus and the tooltip.
 pub fn render_chart(
     snapshot: &ChartSnapshot<'_>,
     theme: &ChartTheme,

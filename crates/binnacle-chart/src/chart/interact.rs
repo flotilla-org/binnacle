@@ -122,7 +122,7 @@ impl Chart {
 
     /// A semantic input, as the Grid's keymap maps keys: a focus move along
     /// the columns steps along x, along the rows between series, and to an
-    /// edge to the first or last band; Space (`TypeText(" ")`) picks,
+    /// edge (Home or End, on either axis) to the first or last band; Space (`TypeText(" ")`) picks,
     /// Activate activates, Cancel clears picks. The row menu opens only on
     /// a raw mark, so `OpenRowMenu` does nothing on bars.
     pub fn action(&mut self, action: &Action) {
