@@ -543,7 +543,12 @@ describe("fromRows", () => {
       group: true,
       pivot: false,
       subtotals: { before: true, after: true },
-      aggregates: ["count", "distinct count", "sum", "average", "minimum", "maximum"].map((name) => ({ name })),
+      aggregates: [
+        ...["count", "distinct count", "sum", "average", "minimum", "maximum", "median"].map((name) => ({ name })),
+        { name: "percentile", params: ["p"] },
+      ],
+      // A column that takes no conditions still groups, and buckets by width.
+      buckets: [{ name: "width", params: ["width", "origin"] }],
     });
     expect(source.rows.support?.("s")?.aggregates).toEqual([{ name: "count" }, { name: "distinct count" }]);
     const text = (text: string): TextMatch => ({ text, caseSensitive: false, regex: false });
