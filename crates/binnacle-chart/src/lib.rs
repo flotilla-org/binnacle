@@ -14,7 +14,9 @@ mod snapshot;
 mod spec;
 mod text;
 
-pub use chart::{Chart, ChartEffect, ChartField, ChartRequests, MAX_SERIES, Surface};
+pub use chart::{
+    Chart, ChartEffect, ChartField, ChartRequests, EMPTY_LABEL, MAX_SERIES, NULL_LABEL, Surface,
+};
 pub use snapshot::{
     BarMark, ChartDamage, ChartSnapshot, LegendEntry, MarkFlags, Paint, TextPlacement,
 };

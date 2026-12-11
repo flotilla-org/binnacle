@@ -22,6 +22,10 @@ use crate::text::{Measurer, TextMeasure, TextStyle};
 /// The most columns (bars per band) a chart reads.
 pub const MAX_SERIES: u64 = 64;
 
+/// The label of a null group and of an empty one.
+pub const NULL_LABEL: &str = "(null)";
+pub const EMPTY_LABEL: &str = "(empty)";
+
 /// The share of a band its bars fill, centred.
 const BAR_SHARE: f32 = 0.8;
 
@@ -392,8 +396,14 @@ impl Chart {
         FormatContext::new(self.now, self.zone.as_ref())
     }
 
-    /// A value as Stable Text, written as the field `key` says.
+    /// A group value as Stable Text, written as the field `key` says; a
+    /// null or empty group is labelled as the Grid's adapters label one.
     fn stable(&self, value: &Value, key: Option<Key>) -> String {
+        match value {
+            Value::Null => return NULL_LABEL.to_owned(),
+            Value::Text(t) if t.is_empty() => return EMPTY_LABEL.to_owned(),
+            _ => {}
+        }
         let field = key.and_then(|k| self.fields.get(&k));
         let (unit, role, options) = match field {
             Some(f) => (f.unit.as_deref(), f.role, f.options.clone()),
