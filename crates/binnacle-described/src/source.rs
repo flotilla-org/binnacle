@@ -353,7 +353,8 @@ pub struct DescribedSource {
     /// The random bytes of each invocation id.
     random: fn() -> [u8; 16],
     /// While a batch is taken, each axis whose groups are to be worked out
-    /// again once it ends.
+    /// again once it ends. Until then the groups are stale: nothing taking
+    /// a message may read them to decide what to do.
     held: Option<[bool; 2]>,
     /// How many times the groups were worked out again for changed rows.
     regroups: u64,
@@ -569,6 +570,8 @@ impl DescribedSource {
     /// it replaces, whose `table`, `count`, `values` and rows the new one
     /// sends afresh. A host slow to poll reads them twice.
     pub fn receive(&mut self, message: Message) -> Received {
+        // A batch that panicked holds nothing back from here on.
+        self.held = None;
         self.take(message)
     }
 

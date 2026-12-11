@@ -44,9 +44,10 @@ impl Notes {
 /// `budget`, so a burst of changes still lets frames draw and keys work
 /// between its parts. The messages in a row are taken in one batch, so a
 /// grouped table regroups once for them. `open` serves the requests the
-/// source makes (the watch again after an end). Keeps `notes` up to date; returns the Change
-/// Notices, or why there is no watch: the server's answer if it refused
-/// the watch or the retries ran out, or what the transport could not send.
+/// source makes (the watch again after an end). Keeps `notes` up to date;
+/// returns the Change Notices, or why there is no watch: the server's
+/// answer if it refused the watch or the retries ran out, or what the
+/// transport could not send.
 pub fn drain(
     source: &mut DescribedSource,
     mut next: impl FnMut() -> Option<Wire>,
