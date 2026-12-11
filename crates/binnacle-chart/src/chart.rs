@@ -186,7 +186,10 @@ pub struct Chart {
     measurer: Measurer,
     now: Timestamp,
     zone: Box<dyn Zone>,
-    /// Column Keys in the order first seen: each keeps its paint.
+    /// Column Keys in the order first seen: each keeps its paint, even
+    /// after its series leaves, so one that returns keeps its colour. It
+    /// grows by a Key per series ever seen and is never pruned; a theme's
+    /// colours repeat past their count.
     paints: Vec<Key>,
     geometry: Option<Geometry>,
     bars: Vec<BarMark>,
@@ -803,21 +806,17 @@ impl Chart {
         // Category ticks under their bands, every `stride`th so the widest
         // fits.
         let x = self.spec.category();
-        let named: Vec<(Position, f32, f32, String, f32)> = (strip.iter())
-            .filter_map(|item| {
-                let label = self
-                    .labels
-                    .get(window_row(item.position, window)?)?
-                    .as_ref()?;
-                Some((item.position, item.offset, item.size, self.stable(label, x)))
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|(p, offset, size, text)| {
-                let w = self.measurer.width(&text, TextStyle::Tick);
-                (p, offset, size, text, w)
-            })
-            .collect();
+        let mut named: Vec<(Position, f32, f32, String, f32)> = Vec::new();
+        for item in &strip {
+            let Some(Some(label)) =
+                window_row(item.position, window).and_then(|r| self.labels.get(r))
+            else {
+                continue;
+            };
+            let text = self.stable(label, x);
+            let width = self.measurer.width(&text, TextStyle::Tick);
+            named.push((item.position, item.offset, item.size, text, width));
+        }
         let widest = named.iter().map(|n| n.4).fold(0.0, f32::max);
         let band = strip.first().map_or(1.0, |it| it.size);
         let stride = ((widest + cw) / band).ceil().max(1.0) as u64;

@@ -7,7 +7,7 @@ use binnacle_core::{
 };
 use binnacle_format::{FormatOptions, Role, Value, format_stable};
 
-use super::{Chart, ChartEffect};
+use super::{Chart, ChartEffect, window_row};
 use crate::filter::{bind, rows_filter};
 use crate::snapshot::{ChartSummary, MarkId, Paint, SummarySeries, Tooltip, TooltipRow};
 use crate::spec::ChartSpec;
@@ -90,6 +90,9 @@ impl Chart {
         }
         let mut spec = self.spec.view_spec();
         spec.rows.filter = rows_filter(&self.linked, bound.filter);
+        // While unavailable the chart asks for nothing, so the host's view
+        // is still the last one asked for: a binding that comes back to
+        // the same value needs no new request.
         if self.requested.as_ref() != Some(&spec) {
             self.requested = Some(spec.clone());
             self.effects
@@ -166,6 +169,8 @@ impl Chart {
     /// move focuses the first band in view whatever its direction, and an
     /// edge move goes on to that edge. While a `Locate` is out, moves and
     /// Activate are dropped.
+    /// Activate also does nothing until the focused band's label is in the
+    /// Window, since a Drill-Down Spec lists it.
     pub fn action(&mut self, action: &Action) {
         match action {
             Action::MoveFocus {
@@ -437,13 +442,13 @@ impl Chart {
         let find = |m: Option<MarkId>| drawn.iter().find(|d| Some(d.0) == m);
         let &(mark, rect, paint) = find(self.hovered).or_else(|| find(self.focus()))?;
         let m = self.bands.measure();
-        let row = m.position_of(mark.key)? - m.window_start();
+        let row = window_row(m.position_of(mark.key)?, m.window_start())?;
         let col = self.cols.keys.iter().position(|&k| k == mark.series)?;
-        let title = self.band_label(row as usize);
+        let title = self.band_label(row);
         let row_text = TooltipRow {
             paint,
             title: self.legend_text(col),
-            value: self.value_text(self.held(row as usize, col)),
+            value: self.value_text(self.held(row, col)),
         };
         Some(Tooltip {
             mark,
