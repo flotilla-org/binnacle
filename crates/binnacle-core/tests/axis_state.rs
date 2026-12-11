@@ -173,10 +173,22 @@ fn scrolling_to_the_end_ends_the_last_item_at_the_viewport_end() {
 }
 
 #[test]
+fn a_header_must_be_finite_and_not_negative() {
+    let mut axis = band();
+    assert!(!axis.set_header(-1.0));
+    assert!(!axis.set_header(f32::NAN));
+    assert_eq!(axis.header(), 10.0);
+    assert!(axis.set_header(0.0));
+    frame(&mut axis);
+    assert_eq!(axis.strip()[0].offset, 0.0);
+}
+
+#[test]
 fn a_new_count_empties_the_window() {
     let mut axis = band();
     frame(&mut axis);
     axis.set_count(5);
+    axis.clamp_anchor();
     assert_eq!(axis.measure().count(), 5);
     assert_eq!(axis.measure().window_len(), 0);
     assert_eq!(axis.window_request(), Some(0..5));

@@ -28,7 +28,8 @@ const OVERSCAN: u64 = 2;
 /// Lengths are in the host's unit along the axis, from the viewport's start:
 /// a leading Header Band of [`AxisState::header`] comes first, then the
 /// leading pinned Strip, the scrolling Strip and the trailing pinned Strip.
-/// A frame goes: [`AxisState::set_extent`], [`AxisState::clamp_anchor`],
+/// A frame goes: [`AxisState::set_extent`] (and after a new count,
+/// [`AxisState::set_count`]), [`AxisState::clamp_anchor`],
 /// then [`AxisState::window_request`]; fill it with
 /// [`AxisState::set_window`], then [`AxisState::layout`] and read
 /// [`AxisState::drawn`]. The Grid drives each of its two axes this way.
@@ -127,10 +128,12 @@ impl AxisState {
         self.header
     }
 
-    /// Sets the Header Band's thickness, as given. Returns whether it
+    /// Sets the Header Band's thickness, as given, even outside the size
+    /// range. Values that are not finite and non-negative are ignored, as
+    /// [`AxisState::new`] takes a negative one as none. Returns whether it
     /// changed.
     pub fn set_header(&mut self, thickness: f32) -> bool {
-        if self.header == thickness {
+        if !(thickness.is_finite() && thickness >= 0.0) || self.header == thickness {
             return false;
         }
         self.header = thickness;
@@ -241,8 +244,11 @@ impl AxisState {
     }
 
     /// Sets the count and empties the Window, whose Keys may now sit
-    /// anywhere. Pins and the anchor settle at the next
-    /// [`AxisState::clamp_anchor`] or Window.
+    /// anywhere. Call [`AxisState::clamp_anchor`] next, so the anchor is
+    /// back inside the axis. Pins keep their Positions until a Window holds
+    /// their Keys or [`AxisState::place_pin`] moves them: [`AxisState::pins`]
+    /// still lists one whose Position the count no longer reaches, but the
+    /// next [`AxisState::layout`] draws only those inside it.
     pub fn set_count(&mut self, count: u64) {
         self.measure.set_count(count);
     }
