@@ -187,7 +187,8 @@ pub struct Chart {
     linked: Vec<Condition>,
     bindings: BTreeMap<String, Listed>,
     unbound: Vec<String>,
-    /// The View Spec last asked for.
+    /// The View Spec last asked for. While the chart is unavailable it is
+    /// left stale, at the last one asked for, and nothing reads it then.
     requested: Option<ViewSpec>,
     /// The focused band's Key, asked for with `Locate`.
     locating: Option<Key>,

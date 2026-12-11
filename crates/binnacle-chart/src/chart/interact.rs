@@ -267,6 +267,12 @@ impl Chart {
 
     /// Space: a bar is an aggregated mark, so picking it toggles its slice.
     fn pick(&mut self) {
+        // An unavailable chart draws no marks, so there is nothing in view
+        // to pick. While a `Locate` is out, focus still holds the band's
+        // Key, so the pick goes to the band the user was on.
+        if !self.unbound.is_empty() {
+            return;
+        }
         let Some(mark) = self.focus() else { return };
         match self.slices.iter().position(|&m| m == mark) {
             Some(i) => {
@@ -336,7 +342,9 @@ impl Chart {
 
     /// A group value as a condition lists it: a blank for null, else its
     /// text, which is the Table Source's own text form for the group
-    /// values a pump reads off its paths.
+    /// values a pump reads off its paths. A value that is not text is
+    /// listed as its Stable Text, the form filters read (CONTEXT.md), so a
+    /// OneOf on a number or date group matches the source's own cells.
     fn listed(&self, value: &Value) -> Listed {
         match value {
             Value::Null => Listed::Blank,
