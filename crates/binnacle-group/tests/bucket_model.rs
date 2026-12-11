@@ -228,6 +228,7 @@ fn values(p: f64) -> Vec<AggregateValue> {
         AggregateValue::of(NUMBER, "first"),
         AggregateValue::of(NUMBER, "last"),
         AggregateValue::of(NUMBER, "first").with_params(vec![CATEGORY.0.to_string()]),
+        AggregateValue::of(NUMBER, "last").with_params(vec![CATEGORY.0.to_string()]),
     ]
 }
 
@@ -266,6 +267,7 @@ fn figures(rows: &[&Record], p: f64) -> Vec<Figure> {
         by(|r| r.0, false),
         by(|r| r.0, true),
         by(|r| r.2, false),
+        by(|r| r.2, true),
     ]
 }
 
