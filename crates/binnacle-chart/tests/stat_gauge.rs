@@ -85,7 +85,7 @@ fn a_count_stat_shows_the_sources_live_count_only_while_it_counts_every_row() {
     );
     settled(&mut s);
     // A Described Table holds only its first rows; its Count is the table's.
-    s.chart.set_source_count(Some(12_000));
+    s.source_count = Some(12_000);
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["12000"]);
     // A linked filter narrows what the stat counts, so the rows count.
     s.chart.set_linked_filter(vec![Condition::one_of(
@@ -95,15 +95,27 @@ fn a_count_stat_shows_the_sources_live_count_only_while_it_counts_every_row() {
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["1"]);
     s.chart.set_linked_filter(vec![]);
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["12000"]);
-    s.chart.set_source_count(None);
+    // The source's Count goes (a reset, a reconnect): back to the rows'.
+    s.source_count = None;
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["3"]);
+
+    // A filter with no conditions is no filter: the Count still shows.
+    let none = FilterSpec::default().with_conditions(ConditionTree::from(vec![]));
+    let mut s = scenario(
+        StatSpec::new(AggregateValue::count()).filter(none),
+        hosts(&FLEET),
+        20.0,
+        4.0,
+    );
+    s.source_count = Some(12_000);
+    assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["12000"]);
 
     // So does a filter of the stat's own, or a sum.
     let beta = Condition::one_of(HOST, vec![Listed::Text("beta".into())]);
     let own = FilterSpec::default().with_conditions(ConditionTree::from(vec![beta]));
     let filtered = StatSpec::new(AggregateValue::count()).filter(own);
     let mut s = scenario(filtered, hosts(&FLEET), 20.0, 4.0);
-    s.chart.set_source_count(Some(12_000));
+    s.source_count = Some(12_000);
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["1"]);
     let mut s = scenario(
         StatSpec::new(AggregateValue::of(LOAD, "sum")),
@@ -111,7 +123,7 @@ fn a_count_stat_shows_the_sources_live_count_only_while_it_counts_every_row() {
         20.0,
         4.0,
     );
-    s.chart.set_source_count(Some(12_000));
+    s.source_count = Some(12_000);
     assert_eq!(settled(&mut s).texts(TextStyle::Value), vec!["150%"]);
 }
 

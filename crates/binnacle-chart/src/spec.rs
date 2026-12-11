@@ -61,7 +61,9 @@ pub struct GaugeSpec {
     /// The empty end; `None` is zero, or the least value if below.
     pub min: Option<f64>,
     /// The full end; `None` is 100 for a value in `%`, else a round
-    /// number at or above the greatest value.
+    /// number at or above the greatest value. A full end at or below the
+    /// empty end is taken as one above it, so a spec with `min` over `max`
+    /// still draws, every gauge full or empty.
     pub max: Option<f64>,
     pub style: GaugeStyle,
     pub filter: FilterSpec,

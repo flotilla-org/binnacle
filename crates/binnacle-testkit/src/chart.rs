@@ -62,10 +62,12 @@ impl ChartSource for DescribedSource {
     }
 }
 
-/// A source that logs the ranges read from it.
+/// A source that logs the ranges read from it, with a row count of its own
+/// if `count` gives one.
 struct Logged<'s, S> {
     source: &'s mut S,
     reads: Vec<(Axis, Range<Position>)>,
+    count: Option<u64>,
 }
 
 impl<S: ChartSource> ChartSource for Logged<'_, S> {
@@ -91,7 +93,7 @@ impl<S: ChartSource> ChartSource for Logged<'_, S> {
     }
 
     fn row_count(&self) -> Option<u64> {
-        self.source.row_count()
+        self.count.or_else(|| self.source.row_count())
     }
 }
 
@@ -189,10 +191,8 @@ pub fn frame<'c>(
     surface: Surface,
 ) -> ChartSnapshot<'c> {
     let _ = settle(chart, source, 1.0);
-    // A source with a count of its own keeps the chart's up to date.
-    if let Some(count) = source.row_count() {
-        chart.set_source_count(Some(count));
-    }
+    // The source's own count, or none since it went: the chart follows.
+    chart.set_source_count(source.row_count());
     let requests = chart.begin_frame(surface);
     for (axis, range) in [(Axis::Cols, requests.cols), (Axis::Rows, requests.rows)] {
         let Some(range) = range else { continue };
@@ -284,6 +284,9 @@ pub struct ChartScenario<R> {
     pub effects: Vec<ChartEffect>,
     /// Every range of Keys read from the source, by axis, in order.
     pub reads: Vec<(Axis, Range<Position>)>,
+    /// A row count the source keeps apart from its rows, as a Described
+    /// Table's `Count`; `None` for none, or one that went.
+    pub source_count: Option<u64>,
 }
 
 impl<R> ChartScenario<R> {
@@ -296,6 +299,7 @@ impl<R> ChartScenario<R> {
             char_width: 1.0,
             effects: Vec::new(),
             reads: Vec::new(),
+            source_count: None,
         }
     }
 
@@ -320,6 +324,7 @@ impl<R> ChartScenario<R> {
         let mut source = Logged {
             source: &mut grouped,
             reads: Vec::new(),
+            count: self.source_count,
         };
         let s = frame(&mut self.chart, &mut source, self.surface);
         let name = |key: Key| match source.path(key).and_then(|p| p.last().cloned()) {
