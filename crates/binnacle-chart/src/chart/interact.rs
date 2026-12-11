@@ -140,7 +140,9 @@ impl Chart {
     fn move_focus(&mut self, axis: Axis, by: FocusStep, forward: bool) {
         let count = self.bands.measure().count();
         let columns = self.cols.keys.len();
-        if count == 0 || columns == 0 {
+        // While a `Locate` is out, focus's Position is the old Window's:
+        // a step from it would start from another band.
+        if count == 0 || columns == 0 || self.locating.is_some() {
             return;
         }
         let Some(mut focus) = self.focus else {
@@ -291,8 +293,10 @@ impl Chart {
             return;
         };
         // An unavailable chart's requested View Spec is the last it could
-        // ask for, not the filters now in force.
-        if !self.unbound.is_empty() {
+        // ask for, not the filters now in force; and while a `Locate` is
+        // out, focus's Position may hold another band, whose label the
+        // drill-down would take.
+        if !self.unbound.is_empty() || self.locating.is_some() {
             return;
         }
         if let Some(drill_down) = self.drill_down(focus) {

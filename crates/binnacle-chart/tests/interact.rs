@@ -153,6 +153,47 @@ fn focus_keeps_its_bar_by_key_through_updates_and_falls_back_to_the_nearest() {
 }
 
 #[test]
+fn while_focus_waits_for_its_band_enter_and_moves_wait_too() {
+    let mut s = scenario(BarSpec::new(STATE).series(STAGE), four_states());
+    s.frame();
+    for action in [RIGHT, RIGHT, RIGHT] {
+        s.act(action);
+    }
+    let f = s.frame();
+    assert_eq!(focused(&f), pair("queued", "build"));
+    // A Window that lacks queued but has another band at its Position: the
+    // chart asks where queued went, and until the answer Enter would drill
+    // into the other band and a step would start from it.
+    let mut keys: Vec<Key> = f.bars.iter().map(|b| b.key).collect();
+    keys.dedup();
+    let at = keys
+        .iter()
+        .position(|&k| Some(k) == s.chart.focus().map(|m| m.key));
+    keys[at.unwrap()] = Key(u64::MAX - 7);
+    s.chart.set_window(Axis::Rows, 0, &keys);
+    // Labelled in the same frame, as a host labels each Window it sends.
+    let labels: Vec<binnacle_format::Value> = (0..keys.len())
+        .map(|i| binnacle_format::Value::Text(format!("band {i}")))
+        .collect();
+    s.chart.set_labels(Axis::Rows, 0, &labels);
+    s.act(Action::Activate);
+    s.act(RIGHT);
+    let effects: Vec<ChartEffect> = std::iter::from_fn(|| s.chart.poll_effect()).collect();
+    assert!(
+        effects
+            .iter()
+            .all(|e| !matches!(e, ChartEffect::Activated { .. })),
+        "{effects:?}"
+    );
+    assert!(effects.iter().any(|e| matches!(e, ChartEffect::Locate(_))));
+    // Answered (the made-up Key is gone), focus keeps its Position; once
+    // the source's own Window is back, it is on queued, unmoved by the step.
+    s.frame();
+    s.replace(four_states());
+    assert_eq!(focused(&s.frame()), pair("queued", "build"));
+}
+
+#[test]
 fn hover_and_focus_give_the_same_tooltip() {
     let mut s = scenario(BarSpec::new(STATE).series(STAGE), four_states());
     let f = s.frame();
