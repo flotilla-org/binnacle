@@ -432,9 +432,12 @@ fn an_unbound_variable_makes_the_chart_unavailable_until_bound() {
     let f = s.frame();
     assert_eq!(f.unbound, ["host"]);
     assert!(f.bars.is_empty(), "unbound again, the chart draws nothing");
-    // Its last View Spec is no longer in force, so Enter drills nowhere.
+    // Its last View Spec is no longer in force, so Enter drills nowhere;
+    // and with no marks in view, Space picks nothing.
     s.act(Action::Activate);
+    s.act(space());
     assert_eq!(s.take_effects(), []);
+    assert!(s.chart.slices().is_empty());
 }
 
 #[test]
