@@ -61,11 +61,11 @@ What a chart shows: its type and channels, each naming a base field by Key (for 
 _Avoid_: Chart config, chart options
 
 **Chart Spec filter**:
-A Chart Spec's own filter, in the View Spec's filter form (Conditions). A value whose whole text is `bind.<name>` (a OneOf element, a Text Query's text or a Native condition) is a variable the host binds with `set_binding`; text inside a longer value is never read, and a Comparison's scalars cannot hold one. A chart with a variable unbound is unavailable, naming it, and asks for nothing. Bound, it is ANDed with the linked view's filter (`set_linked_filter`) and goes out as the rows filter of the View Spec the chart requests, so an in-process source applies it. Ruled on #483.
+A Chart Spec's own filter, in the View Spec's filter form: its Conditions, never its quick filter, since a Drill-Down Spec carries only Conditions and a chart drills into the rows each mark aggregates. A value whose whole text is `bind.<name>` (a OneOf element, a Text Query's text or a Native condition) is a variable the host binds with `set_binding`; text inside a longer value is never read, and a Comparison's scalars cannot hold one. A chart with a variable unbound is unavailable, naming it, and asks for nothing. Bound, it is ANDed with the linked view's filter (`set_linked_filter`) and goes out as the rows filter of the View Spec the chart requests, so an in-process source applies it. Ruled on #483.
 _Avoid_: Chart query, chart where clause
 
 **Slice**:
-An aggregated Mark picked in a chart, held by its Keys (the Summary Item's Path Key and its series'). Slices stay per chart (`SlicesChanged`) and reach other views only as Conditions, through a Drill-Down Spec; row picks, by contrast, are one set per source that the host pushes to every view (`set_picks`, `PicksChanged`).
+An aggregated Mark picked in a chart, held by its Keys (the Summary Item's Path Key and its series'). A Slice whose band leaves the source stays picked until cleared, as a row pick does, and shows again if the band comes back. Slices stay per chart (`SlicesChanged`) and reach other views only as Conditions, through a Drill-Down Spec; row picks, by contrast, are one set per source that the host pushes to every view (`set_picks`, `PicksChanged`).
 _Avoid_: Selection (for slices), chart pick
 
 **Chart Snapshot**:

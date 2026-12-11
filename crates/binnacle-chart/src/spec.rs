@@ -22,8 +22,9 @@ pub struct BarSpec {
     /// Never empty: a spec built with none counts.
     pub y: Vec<AggregateValue>,
     pub series: Option<Key>,
-    /// The chart's own filter, ANDed with a linked view's. A value whose
-    /// whole text is `bind.<name>` is a variable the host binds.
+    /// The chart's own filter, ANDed with a linked view's: its Conditions,
+    /// the quick filter unread. A value whose whole text is `bind.<name>`
+    /// is a variable the host binds.
     pub filter: FilterSpec,
 }
 

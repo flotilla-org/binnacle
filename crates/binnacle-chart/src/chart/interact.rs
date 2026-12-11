@@ -96,7 +96,9 @@ impl Chart {
     }
 
     /// The mark nearest the point (`x`, `y`) in the plot, by its distance
-    /// from each bar drawn; `None` outside the plot or with no bars.
+    /// from each bar drawn; `None` outside the plot or with no bars. Any
+    /// point in the plot has a nearest bar, so a pointer over the empty
+    /// space above a short bar, or between bands, still shows a tooltip.
     pub fn hit(&self, x: f32, y: f32) -> Option<MarkId> {
         let p = self.geometry.as_ref()?.plot;
         if x < p.x || x >= p.x + p.width || y < p.y || y >= p.y + p.height {

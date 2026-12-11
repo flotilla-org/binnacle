@@ -246,7 +246,10 @@ fn row_picks_round_trip_survive_updates_and_esc_clears_them() {
 #[test]
 fn enter_on_a_bar_drills_down_through_the_filters_in_force() {
     let alpha = Condition::one_of(HOST, vec![Listed::Text("alpha".into())]);
-    let filter = FilterSpec::default().with_conditions(ConditionTree::from(vec![alpha.clone()]));
+    // A quick filter is never read: the Drill-Down Spec could not carry it.
+    // Read, "beta" would leave no alpha rows to draw.
+    let filter = (FilterSpec::default().with_quick(Some(TextQuery::new("beta"))))
+        .with_conditions(ConditionTree::from(vec![alpha.clone()]));
     let mut s = scenario(
         BarSpec::new(STATE).series(STAGE).filter(filter),
         four_states(),
