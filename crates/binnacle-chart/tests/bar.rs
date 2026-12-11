@@ -285,3 +285,24 @@ fn an_edit_re_reads_the_figures_it_changed() {
     assert_eq!(counts(&f), named(&[("done", 65.0), ("queued", 10.0)]));
     assert!(f.damage.marks);
 }
+
+#[test]
+fn a_window_sent_again_wants_its_values_again() {
+    let mut s = scenario(BarSpec::new(STATE), many(5));
+    s.frame();
+    assert_eq!(s.chart.missing_values(), None, "every value came");
+    let window = s.chart.bands().measure().window_start();
+    let keys: Vec<Key> = s
+        .chart
+        .bands()
+        .strip()
+        .iter()
+        .filter_map(|i| i.key)
+        .collect();
+    s.chart.set_window(binnacle_core::Axis::Rows, window, &keys);
+    let (rows, cols) = s
+        .chart
+        .missing_values()
+        .expect("the values went with the Window");
+    assert_eq!((rows.start, cols), (window, 0..1));
+}

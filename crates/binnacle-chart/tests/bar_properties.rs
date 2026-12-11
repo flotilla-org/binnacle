@@ -62,6 +62,19 @@ fn marks_never_exceed_the_plot_whatever_the_row_count(tc: TestCase) {
         );
         assert!(!bar.flags.pending, "every value came");
     }
+    // Every band but those cut by the plot's edges shows all its bars.
+    let columns = s.chart.columns().min(binnacle_chart::MAX_SERIES) as usize;
+    let mut bands: Vec<(Key, usize)> = Vec::new();
+    for bar in &bars {
+        match bands.last_mut() {
+            Some((key, n)) if *key == bar.key => *n += 1,
+            _ => bands.push((bar.key, 1)),
+        }
+    }
+    let inner = bands.len().saturating_sub(1);
+    for (key, n) in bands.iter().take(inner).skip(1) {
+        assert_eq!(*n, columns, "band {key:?} lacks bars");
+    }
     for pair in bars.windows(2) {
         let (a, b) = (pair[0].rect, pair[1].rect);
         assert!(a.x + a.width <= b.x + 1e-3, "{a:?} overlaps {b:?}");
