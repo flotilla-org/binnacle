@@ -146,21 +146,48 @@ fn hand_over(s: &mut Scenario<Table>, notices: Vec<(Axis, ChangeNotice)>) {
 }
 
 /// What the source shows on each axis, Summary Items' figures included,
-/// and what its Grid draws.
+/// and what its Grid draws. A group's Key is named by where it first
+/// shows: a group that empties and fills again within a burst keeps its
+/// Key in a batch, where one message at a time gives it a new one.
 fn shown(s: &mut Scenario<Table>) -> String {
+    let mut groups: Vec<Key> = Vec::new();
+    let mut name = |key: Key| match key.0 & (1 << 63) {
+        0 => format!("{key:?}"),
+        _ => {
+            let at = groups.iter().position(|&g| g == key).unwrap_or_else(|| {
+                groups.push(key);
+                groups.len() - 1
+            });
+            format!("group {at}")
+        }
+    };
     let snapshot = s.frame(TALL);
-    let drawn: Vec<Vec<Option<Key>>> = (Axis::ALL.iter())
-        .map(|&axis| snapshot.drawn(axis).map(|i| i.key).collect())
-        .collect();
+    let mut out = String::new();
+    for axis in Axis::ALL {
+        let drawn: Vec<String> = (snapshot.drawn(axis))
+            .map(|i| i.key.map_or("pending".into(), &mut name))
+            .collect();
+        out += &format!("drawn {axis:?} {drawn:?}\n");
+    }
     let source = &mut s.source.0;
-    let mut out = format!("drawn {drawn:?}\n");
     for axis in Axis::ALL {
         let window = source.window(axis, 0..source.count(axis));
-        out += &format!("{axis:?} {window:?}\n");
+        let outlines = (window.outlines.iter().flatten())
+            .map(|o| {
+                let ancestors: Vec<String> = o.ancestors.iter().map(|&k| name(k)).collect();
+                format!(
+                    "{:?} {} {:?} {ancestors:?} {:?}",
+                    o.kind, o.depth, o.open, o.group
+                )
+            })
+            .collect::<Vec<_>>();
+        out += &format!("{axis:?} {outlines:?}\n");
         for key in window.keys {
+            out += &format!("  {}", name(key));
             if let Some(summary) = source.summary(key) {
-                out += &format!("  {key:?} {summary:?}\n");
+                out += &format!(" {summary:?}");
             }
+            out += "\n";
         }
     }
     out
@@ -191,7 +218,7 @@ fn message(tc: &TestCase) -> Message {
             tc.draw(gs::integers::<i64>().min_value(-3).max_value(9)),
         )
     };
-    match tc.draw(gs::integers::<u8>().max_value(9)) {
+    match tc.draw(gs::integers::<u8>().max_value(10)) {
         0..=3 => upsert(drawn_row()),
         4..=6 => delete(id()),
         7 => {
@@ -199,7 +226,8 @@ fn message(tc: &TestCase) -> Message {
             rows((0..n).map(|_| drawn_row()).collect())
         }
         8 => Message::Resync,
-        _ => Message::Synced { sequence: None },
+        9 => Message::Synced { sequence: None },
+        _ => table(tc.draw(gs::booleans())),
     }
 }
 
@@ -222,6 +250,7 @@ fn a_burst_regroups_once_where_one_message_at_a_time_regroups_per_message(tc: Te
         each.extend(notices.clone());
         hand_over(&mut twin, notices);
     }
+    let burst_tables = burst.iter().any(|m| matches!(m, Message::Table(_)));
     let all = batch.source.0.receive_all(burst);
     assert!(all.unhandled.is_empty());
     let regroups = batch.source.0.regroups() - before;
@@ -237,11 +266,14 @@ fn a_burst_regroups_once_where_one_message_at_a_time_regroups_per_message(tc: Te
                 twin_regroups.min(1),
                 "once, where the twin regrouped"
             );
+            // A `table` answers its own notices, as it does one at a time.
             let want = match twin_regroups {
                 0 => Vec::new(),
                 _ => resets(&batch.source.0, shape),
             };
-            assert_eq!(all.notices, want, "one round of notices");
+            if !burst_tables {
+                assert_eq!(all.notices, want, "one round of notices");
+            }
         }
     }
     hand_over(&mut batch, all.notices);
@@ -279,7 +311,7 @@ fn a_burst_of_upserts_and_deletes_on_grouped_rows_regroups_once() {
 }
 
 #[test]
-fn a_table_amid_a_burst_on_a_pivot_regroups_what_came_before_it_first() {
+fn a_table_amid_a_burst_on_a_pivot_shows_what_one_at_a_time_shows() {
     let burst = vec![
         upsert(row(4, Some("Done"), "build", 5)),
         delete(1),
@@ -296,11 +328,7 @@ fn a_table_amid_a_burst_on_a_pivot_regroups_what_came_before_it_first() {
         hand_over(&mut twin, notices);
     }
     let all = batch.source.0.receive_all(burst);
-    assert_eq!(
-        batch.source.0.regroups() - before,
-        2,
-        "before the table and at the end"
-    );
+    assert_eq!(batch.source.0.regroups() - before, 1);
     hand_over(&mut batch, all.notices);
     assert_eq!(shown(&mut batch), shown(&mut twin));
 }

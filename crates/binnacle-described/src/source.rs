@@ -575,16 +575,12 @@ impl DescribedSource {
     /// Takes every pending message of the stream, in order, as
     /// [`DescribedSource::receive`] takes each, but works out the groups of
     /// a grouped axis once, after the last, and answers it one `Reset`
-    /// rather than one per message. A `table` message first works out the
-    /// groups held so far, as it reads them. An axis that is not grouped
-    /// gets the notices `receive` would give.
+    /// rather than one per message. An axis that is not grouped gets the
+    /// notices `receive` would give.
     pub fn receive_all(&mut self, messages: impl IntoIterator<Item = Message>) -> ReceivedAll {
         let mut all = ReceivedAll::default();
         self.held = Some([false; 2]);
         for message in messages {
-            if matches!(message, Message::Table(_)) {
-                all.notices.extend(self.release());
-            }
             match self.take(message) {
                 Received::Applied(notices) => all.notices.extend(notices),
                 Received::Unhandled(unhandled) => all.unhandled.push(unhandled),
