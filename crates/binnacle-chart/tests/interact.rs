@@ -180,6 +180,12 @@ fn hover_and_focus_give_the_same_tooltip() {
         s.act(action);
     }
     assert_eq!(s.frame().tooltip, Some(tip), "focus gives the same model");
+    // The pointer wins over focus while it hovers another bar.
+    let other = *s.frame().bar("done", "build").unwrap();
+    s.chart
+        .hover(Some((other.rect.x, other.rect.y + other.rect.height - 0.5)));
+    let over = s.frame().tooltip.unwrap();
+    assert_eq!((over.mark, over.title.as_str()), (other.id(), "done"));
     // Outside the plot nothing is hit.
     assert_eq!(s.chart.hit(-1.0, 0.0), None);
 }
@@ -329,7 +335,7 @@ fn an_unbound_variable_makes_the_chart_unavailable_until_bound() {
         vec![
             Listed::Text("build".into()),
             Listed::Text("test".into()),
-            Listed::Text("x bind.host".into()),
+            Listed::Text("x bind.missing".into()),
         ],
     );
     let filter = FilterSpec::default().with_conditions(ConditionTree::from(vec![

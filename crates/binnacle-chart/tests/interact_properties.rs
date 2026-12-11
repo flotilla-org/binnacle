@@ -42,7 +42,11 @@ fn focus_slices_and_picks_survive_updates_that_keep_their_keys(tc: TestCase) {
     let spec = ChartSpec::from(BarSpec::new(Key(0)).series(Key(1)));
     let mut s = ChartScenario::new(first, source, Chart::new(spec), surface);
     s.frame();
-    let moves = tc.draw(gs::vecs(gs::integers::<u8>().max_value(5)).min_size(1).max_size(30));
+    let moves = tc.draw(
+        gs::vecs(gs::integers::<u8>().max_value(5))
+            .min_size(1)
+            .max_size(30),
+    );
     for m in moves {
         let (axis, by, forward) = match m {
             0 => (Axis::Cols, FocusStep::Item, true),
