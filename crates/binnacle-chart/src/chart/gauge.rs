@@ -161,7 +161,10 @@ impl Chart {
     }
 
     /// The gauges: a half ring per band and value across the plot, or a
-    /// track and fill per line down it, each with its label and value.
+    /// track and fill per line down it, each with its label and value. A
+    /// gauge only partly in view is left out rather than clipped, since a
+    /// cut ring or a line without its label reads wrong; it appears once
+    /// scrolled wholly into view.
     pub(super) fn gauge_marks(&mut self, g: &Geometry, marks: &mut Marks) {
         let (lh, cw) = (self.measurer.line_height(), self.measurer.char_width());
         let p = g.plot;

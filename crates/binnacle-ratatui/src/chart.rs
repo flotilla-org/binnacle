@@ -326,7 +326,9 @@ fn draw(snapshot: &ChartSnapshot<'_>, theme: &ChartTheme, area: Rect, buf: &mut 
 const BRAILLE: [[u32; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
 
 /// A ring sector in braille, each cell coloured as most of its dots are:
-/// the filled share in the mark's paint, the rest as the track.
+/// the filled share in the mark's paint, the rest as the track. A share
+/// smaller than half a cell's dots therefore shows as an empty ring; the
+/// value beside it still says it.
 fn draw_arc(arc: &ArcMark, theme: &ChartTheme, put: &mut impl FnMut(i64, i64, &str, Style)) {
     let b = arc.bounds();
     let (rx, ry) = arc.radius;

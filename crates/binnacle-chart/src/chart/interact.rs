@@ -120,7 +120,8 @@ impl Chart {
     /// Every mark drawn, with the rect it answers the pointer in and its
     /// paint: a bar, a bar gauge's track, a ring's bounds.
     fn drawn(&self) -> Vec<(MarkId, binnacle_core::Rect, Paint)> {
-        let tracks = self.tracks.len() == self.bars.len();
+        let vertical = self.geometry.as_ref().is_some_and(|g| g.vertical);
+        let tracks = vertical && self.tracks.len() == self.bars.len();
         let bars = self.bars.iter().enumerate().map(|(i, b)| {
             let rect = if tracks { self.tracks[i] } else { b.rect };
             (b.id(), rect, b.paint)
