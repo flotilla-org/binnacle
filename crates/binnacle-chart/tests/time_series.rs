@@ -482,18 +482,19 @@ fn a_live_count_fills_zeros_across_its_window() {
         .bucket(Bucket::interval("PT10M", "UTC"))
         .window(TimeWindow::last("PT1H").unwrap());
     let mut s = scenario(spec, readings());
-    s.chart.set_now(now(10, 22));
+    s.chart.set_now(now(10, 32));
     let f = settled(&mut s);
-    // 09:30 to 10:20, six buckets: three empty, then 10:00, 10:10, 10:20.
+    // 09:40 to 10:30, six buckets: two empty, 10:00, 10:10, 10:20, and the
+    // current one, empty so far.
     assert_eq!(
         values(&f),
         [
             Some(0.0),
             Some(0.0),
-            Some(0.0),
             Some(2.0),
             Some(2.0),
-            Some(1.0)
+            Some(1.0),
+            Some(0.0)
         ]
     );
 }

@@ -25,7 +25,9 @@ fn readings() -> Vec<Reading> {
     for m in 0..30 {
         let wave = [2.0, 3.0, 5.0, 6.0, 5.0, 3.0][m as usize % 6];
         rows.push((m, wave, "alpha"));
-        if m % 2 == 0 {
+        // beta reports every other minute, and not at all from 12 to 20:
+        // its line breaks there.
+        if m % 2 == 0 && !(12..20).contains(&m) {
             rows.push((m, 1.0 + (m as f64) / 10.0, "beta"));
         }
     }
