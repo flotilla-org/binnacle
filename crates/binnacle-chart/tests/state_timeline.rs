@@ -7,7 +7,7 @@
 
 use binnacle_chart::{
     Chart, ChartEffect, ChartField, ChartSchema, FieldKind, HISTORY_ROWS, History, Paint, RunMark,
-    SchemaField, StateTimelineSpec, Surface, TextStyle, TimeWindow,
+    SchemaField, StateTimelineSpec, Surface, TextMeasure, TextStyle, TimeWindow,
 };
 use binnacle_core::{
     Action, Axis, ChangeNotice, Comparison, Condition, Key, Scalar, SortColumn, ViewSpec,
@@ -523,4 +523,141 @@ fn hovering_a_run_shows_its_convoy_state_and_times() {
     assert_eq!(tooltip.rows[0].value, "running");
     assert_eq!(tooltip.rows[2].value, "now");
     assert!(f.runs[0].flags.hovered && !f.runs[0].flags.focused);
+}
+
+/// The first band's number, for convoys named `c` and a number.
+fn first_band(f: &ChartFrame) -> u32 {
+    bands(f)[0].trim_start_matches('c').parse().unwrap()
+}
+
+#[test]
+fn a_wheel_scrolls_the_rows_landing_on_whole_ones_in_a_terminal() {
+    let rows: Vec<Convoy> = (0..100)
+        .map(|i| convoy(&format!("c{i:03}"), "running", Some(10)))
+        .collect();
+    let mut s = scenario(rows, 60.0, 11.0);
+    settled(&mut s);
+    s.act(Action::Scroll { dx: 0.0, dy: 2.4 });
+    assert_eq!(first_band(&settled(&mut s)), 2);
+    s.act(Action::Scroll { dx: 0.0, dy: 0.6 });
+    assert_eq!(first_band(&settled(&mut s)), 3, "past half a row, the next");
+}
+
+#[test]
+fn a_band_scrolled_partly_out_of_the_plot_is_left_out_until_wholly_in() {
+    let rows: Vec<Convoy> = (0..40)
+        .map(|i| convoy(&format!("c{i:02}"), "running", Some(10)))
+        .collect();
+    let mut s = scenario(rows, 600.0, 210.0);
+    s.chart.set_text_measure(TextMeasure::Host {
+        line_height: 20.0,
+        char_width: 8.0,
+    });
+    settled(&mut s);
+    s.act(Action::Scroll { dx: 0.0, dy: 10.0 });
+    let f = settled(&mut s);
+    assert_eq!(bands(&f)[0], "c01", "c00 is half out");
+    let p = f.plot;
+    assert!(f.runs.iter().all(|r| r.rect.y >= p.y));
+    assert!(
+        f.runs
+            .iter()
+            .all(|r| r.rect.y + r.rect.height <= p.y + p.height + 1e-3)
+    );
+}
+
+#[test]
+fn an_end_field_ends_the_current_run() {
+    const FINISHED: Key = Key(3);
+    type Done = (&'static str, &'static str, i64, Option<i64>);
+    let rows: Vec<Done> = vec![
+        ("alpha", "running", 10, Some(25)),
+        ("bravo", "idle", 30, None),
+    ];
+    let source = MemorySource::<Done>::new(rows.len(), 4)
+        .bytes_column(NAME, |c: &Done| Some(c.0.as_bytes().into()))
+        .text_column(NAME, |c: &Done| Some(c.0.into()))
+        .bytes_column(STATE, |c: &Done| Some(c.1.as_bytes().into()))
+        .text_column(STATE, |c: &Done| Some(c.1.into()))
+        .date_column(SINCE, |c: &Done| Some(at(c.2)))
+        .date_column(FINISHED, |c: &Done| c.3.map(at));
+    let mut chart = Chart::new(spec().end(FINISHED));
+    chart.set_field(STATE, state_field());
+    chart.set_now(Timestamp::from_unix_millis(at(60)));
+    let surface = Surface::new(60.0, 4.0);
+    let mut s = ChartScenario::new(rows, GroupedMemory::new(source), chart, surface);
+    s.frame();
+    s.frame();
+    let f = s.frame();
+    let minutes = |name: &str| -> Vec<(i64, Option<i64>)> {
+        (runs_of(&f, name).into_iter())
+            .map(|(a, b, _)| (a, b))
+            .collect()
+    };
+    assert_eq!(minutes("alpha"), [(10, Some(25))]);
+    assert_eq!(minutes("bravo"), [(30, None)]);
+    let alpha = f.runs[0];
+    let right = alpha.rect.x + alpha.rect.width;
+    assert!(
+        right < f.plot.x + f.plot.width - 20.0,
+        "ends at 10:25: {right}"
+    );
+}
+
+#[test]
+fn a_spec_filled_from_the_schema_reads_the_log_again_for_its_start() {
+    // Opened with no start, which the schema's `since` then fills.
+    let rows = vec![convoy("alpha", "running", Some(20))];
+    let mut s = scenario(rows, 60.0, 4.0);
+    let window = TimeWindow::last("PT1H").unwrap();
+    s.chart = Chart::new(StateTimelineSpec::new(NAME, STATE).window(window));
+    s.chart.set_now(Timestamp::from_unix_millis(at(60)));
+    s.chart
+        .set_history(Some(History::new(CONVOY, TO, AT).from(FROM)));
+    s.history = Some(Box::new(log_source(&log())));
+    settled(&mut s);
+    let field = |key, name: &str, kind, roles: &[Role]| SchemaField {
+        key,
+        name: name.into(),
+        field: ChartField::new(name),
+        kind,
+        roles: roles.to_vec(),
+    };
+    let schema = ChartSchema {
+        fields: vec![
+            field(NAME, "name", FieldKind::Text, &[]),
+            SchemaField {
+                field: state_field(),
+                ..field(STATE, "state", FieldKind::Text, &[Role::State])
+            },
+            field(SINCE, "since", FieldKind::Time, &[Role::Since]),
+        ],
+        primary_key: vec![NAME],
+    };
+    s.chart.set_schema(&schema, &Default::default());
+    let f = settled(&mut s);
+    assert_eq!(history_asks(&s).len(), 2, "again for the new spec");
+    let starts: Vec<i64> = runs_of(&f, "alpha").into_iter().map(|r| r.0).collect();
+    assert_eq!(starts, [1, 5, 15, 20]);
+}
+
+#[test]
+fn recorded_runs_are_bounded_by_the_window_and_gone_once_it_moves_past() {
+    let rows = vec![convoy("alpha", "running", Some(10))];
+    let mut s = scenario(rows, 60.0, 4.0);
+    settled(&mut s);
+    s.chart.set_now(Timestamp::from_unix_millis(at(25)));
+    s.edit(0, STATE, |c| (c.1, c.2) = ("idle", Some(20)));
+    settled(&mut s);
+    // Two hours on, the run that ended at 10:20 is out of the window ...
+    s.chart.set_now(Timestamp::from_unix_millis(at(140)));
+    settled(&mut s);
+    // ... and no longer held: widening the window back does not bring it.
+    s.chart.set_time_window(Some(TimeWindow::Range {
+        from: Timestamp::from_unix_millis(at(0)),
+        to: Timestamp::from_unix_millis(at(140)),
+    }));
+    let f = settled(&mut s);
+    let starts: Vec<i64> = runs_of(&f, "alpha").into_iter().map(|r| r.0).collect();
+    assert_eq!(starts, [20]);
 }
