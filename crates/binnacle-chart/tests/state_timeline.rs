@@ -661,3 +661,62 @@ fn recorded_runs_are_bounded_by_the_window_and_gone_once_it_moves_past() {
     let starts: Vec<i64> = runs_of(&f, "alpha").into_iter().map(|r| r.0).collect();
     assert_eq!(starts, [20]);
 }
+
+#[test]
+fn a_row_back_in_its_state_after_a_delete_starts_another_run() {
+    // No since: the runs are when the chart saw them.
+    let rows = vec![
+        convoy("alpha", "running", None),
+        convoy("bravo", "idle", None),
+    ];
+    let mut s = scenario(rows, 60.0, 4.0);
+    s.chart.set_now(Timestamp::from_unix_millis(at(10)));
+    settled(&mut s);
+    s.chart.set_now(Timestamp::from_unix_millis(at(20)));
+    s.remove(0);
+    settled(&mut s);
+    s.chart.set_now(Timestamp::from_unix_millis(at(30)));
+    s.replace(vec![
+        convoy("alpha", "running", None),
+        convoy("bravo", "idle", None),
+    ]);
+    let f = settled(&mut s);
+    let ok = Paint::Level(Level::Ok);
+    assert_eq!(runs_of(&f, "alpha"), [(10, Some(20), ok), (30, None, ok)]);
+}
+
+#[test]
+fn a_run_its_end_field_ended_stays_one_run_when_read_again() {
+    const FINISHED: Key = Key(3);
+    type Done = (&'static str, &'static str, Option<i64>);
+    let rows: Vec<Done> = vec![("alpha", "running", None)];
+    let source = MemorySource::<Done>::new(rows.len(), 4)
+        .bytes_column(NAME, |c: &Done| Some(c.0.as_bytes().into()))
+        .text_column(NAME, |c: &Done| Some(c.0.into()))
+        .bytes_column(STATE, |c: &Done| Some(c.1.as_bytes().into()))
+        .text_column(STATE, |c: &Done| Some(c.1.into()))
+        .date_column(SINCE, |_: &Done| None)
+        .date_column(FINISHED, |c: &Done| c.2.map(at));
+    let mut chart = Chart::new(spec().end(FINISHED));
+    chart.set_field(STATE, state_field());
+    chart.set_now(Timestamp::from_unix_millis(at(10)));
+    let surface = Surface::new(60.0, 4.0);
+    let mut s = ChartScenario::new(rows, GroupedMemory::new(source), chart, surface);
+    let settle = |s: &mut ChartScenario<Done>| {
+        s.frame();
+        s.frame();
+        s.frame()
+    };
+    settle(&mut s);
+    s.chart.set_now(Timestamp::from_unix_millis(at(25)));
+    s.edit(0, FINISHED, |c| c.2 = Some(25));
+    settle(&mut s);
+    // Read again later, saying the same.
+    s.chart.set_now(Timestamp::from_unix_millis(at(40)));
+    s.edit(0, FINISHED, |_| {});
+    let f = settle(&mut s);
+    let runs: Vec<(i64, Option<i64>)> = (runs_of(&f, "alpha").into_iter())
+        .map(|(a, b, _)| (a, b))
+        .collect();
+    assert_eq!(runs, [(10, Some(25))]);
+}

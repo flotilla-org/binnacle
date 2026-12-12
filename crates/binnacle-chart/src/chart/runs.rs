@@ -41,8 +41,10 @@ impl Runs {
 
     /// The row of `entity` is in `state` now, its current run starting at
     /// `start` (or, without one, seen first `now`) and ending at `end`.
-    /// The same state with no start, or the same start, is the run
-    /// already held, which only takes the end.
+    /// The same state from the same start is the run already held, which
+    /// only takes the end; so is the same state with no start, while that
+    /// run is open or ends where the row says. A run a delete ended is
+    /// over: the row back in its state starts another.
     pub fn observe(
         &mut self,
         entity: &str,
@@ -54,7 +56,10 @@ impl Runs {
         let runs = self.by.entry(entity.to_owned()).or_default();
         if let Some(last) = runs.last_mut()
             && last.state == state
-            && start.is_none_or(|s| s == last.start)
+            && match start {
+                Some(s) => s == last.start,
+                None => last.end.is_none() || last.end == end,
+            }
         {
             last.end = end;
             return;
