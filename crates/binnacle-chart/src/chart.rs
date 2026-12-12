@@ -1,6 +1,7 @@
 //! The Chart: geometry, scales and marks for one chart, holding values only
 //! for the Window of bands it shows.
 
+mod colors;
 mod detail;
 mod gauge;
 mod interact;
@@ -296,7 +297,7 @@ pub struct Chart {
     /// after its series leaves, so one that returns keeps its colour. It
     /// grows by a Key per series ever seen and is never pruned; a theme's
     /// colours repeat past their count.
-    paints: Vec<Key>,
+    palette: colors::Palette,
     geometry: Option<Geometry>,
     bars: Vec<BarMark>,
     arcs: Vec<ArcMark>,
@@ -363,7 +364,7 @@ impl Chart {
             measurer: Measurer::new(TextMeasure::Terminal),
             now: Timestamp::UNIX_EPOCH,
             zone: Box::new(FixedOffset(0)),
-            paints: Vec::new(),
+            palette: colors::Palette::default(),
             geometry: None,
             bars: Vec::new(),
             arcs: Vec::new(),
@@ -791,6 +792,7 @@ impl Chart {
             shown: self.shown(),
             texts: &self.texts,
             legend: &self.legend,
+            colors: &self.palette.declared,
             arcs: &self.arcs,
             tracks: &self.tracks,
             bands: self.bands.strip(),
@@ -1047,34 +1049,22 @@ impl Chart {
             .collect()
     }
 
-    /// The paint column `col` has had, if any.
-    fn paints_of(&self, col: Key) -> Option<Paint> {
-        let i = self.paints.iter().position(|&k| k == col)?;
-        Some(Paint::Series(i as u32))
-    }
-
-    fn paint(&mut self, col: Key) -> Paint {
-        let i = match self.paints.iter().position(|&k| k == col) {
-            Some(i) => i,
-            None => {
-                self.paints.push(col);
-                self.paints.len() - 1
-            }
-        };
-        Paint::Series(i as u32)
-    }
-
     /// The paint of the mark column `c` (Key `col`) draws with `value`:
     /// its threshold step's level where its value's field declares
     /// thresholds and the value reaches one, else its series colour.
     fn level_paint(&mut self, c: usize, col: Key, value: Option<f64>) -> Paint {
-        let paint = self.paint(col);
+        let label = self.legend_text(c);
+        let series = (self.applied.series().is_some())
+            .then(|| self.cols.labels.get(c).cloned().flatten())
+            .flatten()
+            .map(|v| timeline::identity(&v));
+        let painted = self.series_paint(col, &label, series.as_deref());
         let level = value.and_then(|v| {
             let values = self.applied.values();
             let field = values.get(self.measure_of(c))?.field?;
             self.fields.get(&field)?.facts.level_at(v)
         });
-        level.map_or(paint, Paint::Level)
+        Self::with_level(painted, level)
     }
 
     /// How a mark is flagged: focused, hovered, picked (a Slice; row picks
@@ -1168,6 +1158,7 @@ impl Chart {
                 let top = plotted.map_or(base, |v| at_on(axis, v * factor));
                 let paint = self.level_paint(c, col, plotted);
                 bars.push(BarMark {
+                    variant: paint.variant(),
                     rect: Rect {
                         x: x0,
                         y: top.min(base),
@@ -1246,8 +1237,9 @@ impl Chart {
                 if end > s.width {
                     break;
                 }
-                let paint = self.paint(col);
+                let paint = self.level_paint(c, col, None);
                 legend.push(LegendEntry {
+                    variant: paint.variant(),
                     swatch: Rect {
                         x,
                         y: 0.0,
