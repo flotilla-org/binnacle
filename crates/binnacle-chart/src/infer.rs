@@ -219,11 +219,11 @@ pub fn suggest(schema: &ChartSchema, support: &GroupingSupport) -> Vec<Suggestio
             push(BarSpec::new(state.key).into(), Score::Best, reason);
         }
     }
-    if let (Some(state), Some(start), Some(&row)) = (
-        states.first(),
-        schema.run_start(),
-        schema.primary_key.first(),
-    ) {
+    let start = schema.run_start();
+    // The entity: the first key field that is no time.
+    let entity = (schema.primary_key.iter())
+        .find(|&&k| Some(k) != start && !schema.field(k).is_some_and(|f| f.has(Role::Time)));
+    if let (Some(state), Some(start), Some(&row)) = (states.first(), start, entity) {
         let mut spec = StateTimelineSpec::new(row, state.key).time(start);
         spec.end = schema.end_of(start);
         let reason = format!(

@@ -772,3 +772,22 @@ fn a_timeline_naming_its_start_keeps_it_and_pairs_only_its_own_end() {
     assert_eq!(timeline.time, Some(UPDATED), "not the since field");
     assert_eq!(timeline.end, None, "finished pairs with since");
 }
+
+#[test]
+fn a_timeline_over_a_table_keyed_by_time_too_has_its_entity_for_rows() {
+    let mut long = convoys();
+    long.primary_key = vec![UPDATED, ID];
+    let timeline = (suggest(&long, &answered()).into_iter())
+        .find_map(|s| match s.spec {
+            ChartSpec::StateTimeline(st) => Some(st),
+            _ => None,
+        })
+        .expect("a timeline");
+    assert_eq!(timeline.row, ID);
+    // Keyed by time alone, there is no entity: no timeline.
+    long.primary_key = vec![UPDATED];
+    let timelines = (suggest(&long, &answered()).iter())
+        .filter(|s| matches!(s.spec, ChartSpec::StateTimeline(_)))
+        .count();
+    assert_eq!(timelines, 0);
+}
