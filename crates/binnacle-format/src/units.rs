@@ -157,24 +157,46 @@ const TABLE: [(&str, Dimension, f64); 28] = [
     ("[ppth]", Dimension::Ratio, 1e-3),
 ];
 
-/// A code's dimension and size: one in the table, or one of them per one
-/// of its times (`By/s`, `{requests}/min`: the quotient's dimension is the
-/// numerator's, kept apart from it by the denominator's code).
-fn size(unit: &str) -> Option<(String, f64)> {
+/// What a quantity counts: a dimension of the table, or a code the table
+/// does not know (an annotation such as `{requests}`), which counts only
+/// itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Counts<'a> {
+    Known(Dimension),
+    Other(&'a str),
+}
+
+/// What a code measures: what it counts, and whether per time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Measures<'a> {
+    counts: Counts<'a>,
+    per_time: bool,
+}
+
+/// A code's measure and size: one in the table, or one of them (or an
+/// unknown code) per one of its times (`By/s`, `{requests}/min`).
+fn size(unit: &str) -> Option<(Measures<'_>, f64)> {
     let plain = |u: &str| (TABLE.iter()).find(|(code, _, _)| *code == u);
-    if let Some((_, dimension, factor)) = plain(unit) {
-        return Some((format!("{dimension:?}"), *factor));
+    if let Some(&(_, dimension, factor)) = plain(unit) {
+        let measures = Measures {
+            counts: Counts::Known(dimension),
+            per_time: false,
+        };
+        return Some((measures, factor));
     }
     let (top, per) = unit.rsplit_once('/')?;
     let (_, Dimension::Time, per) = *plain(per)? else {
         return None;
     };
-    let (dimension, factor) = match plain(top) {
-        Some((_, d, f)) => (format!("{d:?}"), *f),
-        // An annotation or unknown code counts only itself.
-        None => (top.to_owned(), 1.0),
+    let (counts, factor) = match plain(top) {
+        Some(&(_, d, f)) => (Counts::Known(d), f),
+        None => (Counts::Other(top), 1.0),
     };
-    Some((format!("{dimension}/time"), factor / per))
+    let measures = Measures {
+        counts,
+        per_time: true,
+    };
+    Some((measures, factor / per))
 }
 
 /// How many `to` one `from` is, if they measure the same thing: `1000` from

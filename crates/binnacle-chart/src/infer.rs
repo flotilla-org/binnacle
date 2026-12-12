@@ -18,7 +18,7 @@ use crate::spec::{
 
 /// The categories a field may declare and still count as having few
 /// values, for a bar of its counts.
-pub const FEW_CATEGORIES: usize = 12;
+pub(crate) const FEW_CATEGORIES: usize = 12;
 
 /// What a field's values are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -377,8 +377,8 @@ pub fn check(spec: &ChartSpec, schema: &ChartSchema, support: &GroupingSupport) 
         }
     };
     let value = |channel, v: &AggregateValue, out: &mut Vec<Missing>| {
-        if v.field.is_some_and(|k| !known(k)) {
-            out.push(missing(channel, v.field.unwrap(), "no such field"));
+        if let Some(k) = v.field.filter(|&k| !known(k)) {
+            out.push(missing(channel, k, "no such field"));
         } else if !support.offers(v) {
             out.push(Missing {
                 channel,

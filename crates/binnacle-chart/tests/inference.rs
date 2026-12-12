@@ -719,3 +719,18 @@ fn a_bucketed_series_over_a_field_declaring_an_interval_keeps_its_line_whole() {
     assert!(f.points.len() >= 6, "{} buckets", f.points.len());
     assert!(f.points.iter().all(|p| !p.gap));
 }
+
+#[test]
+fn a_monthly_interval_counts_its_shortest_month_so_a_long_month_is_no_gap() {
+    // Rows 31 days apart, then 60: past twice 28 days only the second.
+    let day = 1440;
+    let rows: Vec<Reading> = [0, 31, 62, 122]
+        .iter()
+        .map(|&d| (d * day, 1.0 + d as f64, 0.0, "north"))
+        .collect();
+    let mut monthly = convoys();
+    monthly.fields[4].field.facts.interval = Some(Step::Months(1));
+    let spec = TimeSeriesSpec::new(UPDATED).y(vec![YChannel::field(LATENCY)]);
+    let mut s = scenario(spec, rows.clone(), &monthly);
+    assert_eq!(breaks(&settled(&mut s), &rows), [122 * day]);
+}

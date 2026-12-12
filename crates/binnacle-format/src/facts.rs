@@ -44,8 +44,9 @@ impl FieldFacts {
         (self.aggregate.as_ref()).is_some_and(|a| matches!(a.name.as_str(), "sum" | "count"))
     }
 
-    /// The level `value` is at: the highest threshold at or below it.
-    /// `None` below every threshold, or with none.
+    /// The level `value` is at: the highest threshold at or below it, the
+    /// last declared of two at the same value. `None` below every
+    /// threshold, or with none.
     pub fn level_at(&self, value: f64) -> Option<Level> {
         (self.thresholds.iter())
             .filter(|t| t.value <= value)

@@ -93,3 +93,27 @@ fn no_unit_shares_an_axis_only_with_no_unit() {
     assert!(!compatible(None, Some("By")));
     assert!(!compatible(Some("s"), Some("By")));
 }
+
+#[test]
+fn of_two_thresholds_at_one_value_the_last_declared_holds() {
+    use binnacle_format::facts::{FieldFacts, Threshold};
+    use binnacle_format::palette::Level;
+    let mut facts = FieldFacts::default();
+    facts.thresholds = vec![
+        Threshold {
+            value: 10.0,
+            level: Level::Warn,
+        },
+        Threshold {
+            value: 10.0,
+            level: Level::Critical,
+        },
+        Threshold {
+            value: 5.0,
+            level: Level::Ok,
+        },
+    ];
+    assert_eq!(facts.level_at(4.0), None);
+    assert_eq!(facts.level_at(7.0), Some(Level::Ok));
+    assert_eq!(facts.level_at(10.0), Some(Level::Critical));
+}

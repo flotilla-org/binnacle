@@ -101,7 +101,7 @@ What a schema says about a field's data, for every chart: its default `aggregate
 _Avoid_: Chart hints, field metadata (for these)
 
 **Value axis**:
-A chart's axis of values, at most two: the first left of the plot, a second right of it. Each value's unit is its aggregate's by a fixed table (`sum`, `average`, `minimum`, `maximum`, `first`, `last`, `percentile` and `median` keep the field's, `count` has none, a counter's `rate` is its unit per second); compatible units (`ms` and `s`) share an axis in the first one's unit, converted, and another unit takes the second axis. A third unit's measure is not applied. Bars, areas and stacks start at zero; lines and points start at zero unless every value on the axis is of a declared measure that neither sums nor counts, which spans its values. Tooltips write each value in its own unit.
+A chart's axis of values, at most two: the first left of the plot, a second right of it. Each value's unit is its aggregate's by a fixed table (`sum`, `average`, `minimum`, `maximum`, `first`, `last`, `percentile` and `median` keep the field's, `count` has none, a counter's `rate` is its unit per second); compatible units (`ms` and `s`) share an axis in the first one's unit, converted, and another unit takes the second axis; the spec's first value's unit goes on the left. A third unit's measure is not applied. Bars, areas and stacks start at zero; lines and points start at zero unless every value on the axis is of a declared measure that neither sums nor counts, which spans its values. Tooltips write each value in its own unit.
 _Avoid_: y scale, second axis (for one in a compatible unit)
 
 **Inference**:
