@@ -220,6 +220,12 @@ fn each_type_reads_with_its_channels_and_options() {
         (h.value, h.bins),
         (LATENCY, binnacle_chart::Bins::Width(50.0))
     );
+    // Ten bins, unless it says.
+    let ten = x(r#"{"type":"histogram","value":{"field":"latency"}}"#);
+    let KeySpec::Histogram(ten) = ten else {
+        panic!("{ten:?}")
+    };
+    assert_eq!(ten.bins, binnacle_chart::Bins::Count(10));
     let st = x(
         r#"{"type":"state-timeline","row":{"field":"id"},"state":{"field":"stage"},"time":{"field":"since"},"window":{"from":1000,"to":2000}}"#,
     );
@@ -318,6 +324,16 @@ fn a_partial_spec_takes_its_required_channels_from_the_best_suggestion_of_its_ty
         panic!("{st:?}")
     };
     assert_eq!((st.row, st.state, st.time, st.end), (ID, STAGE, None, None));
+    // A time series's measures too, where it names none.
+    let ts = open(r#"{"type":"time-series"}"#).unwrap();
+    let KeySpec::TimeSeries(ts) = &ts else {
+        panic!("{ts:?}")
+    };
+    assert_eq!(ts.x, UPDATED);
+    assert_eq!(
+        (ts.y.iter().map(|y| &y.value)).collect::<Vec<_>>(),
+        [&AggregateValue::of(LATENCY, "average")]
+    );
     // No suggestion of its type: the channel is unavailable.
     assert_eq!(
         open(r#"{"type":"histogram"}"#),
