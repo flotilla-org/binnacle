@@ -34,7 +34,7 @@
 //! Ctrl-C, or SIGINT, SIGTERM or SIGHUP, leaves the viewport choosing
 //! nothing and exits 128 and the signal's number (130 for Ctrl-C).
 //!
-//! Run it with
+//! Run it with a recording from `binnacle-described`:
 //! `cargo run -p binnacle-integration-tests --example binnacle-tables -- crates/binnacle-described/tests/data/rows-hosts.ndjson`,
 //! or against `fake-tables` with `-- --url http://127.0.0.1:7777 --table hosts`.
 
