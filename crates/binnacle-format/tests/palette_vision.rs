@@ -10,9 +10,14 @@ use binnacle_format::palette::{Level, Rgb, SERIES};
 /// The least CIE76 distance two colours of one set keep, in every vision.
 const SEPARATION: f64 = 12.0;
 
-/// The least contrast on white. Orange, sky blue and `warn` fall short of
-/// 3:1 there, accepted for a 1.5 px stroke, the legend and the tooltip.
-const LIGHT_CONTRAST: f64 = 2.0;
+/// The least contrast on white.
+const LIGHT_CONTRAST: f64 = 3.0;
+
+/// The colours accepted under [`LIGHT_CONTRAST`] on white, for a 1.5 px
+/// stroke, the legend and the tooltip naming each series (#475), and the
+/// least they keep.
+const LIGHT_SHORT: [&str; 4] = ["orange", "sky blue", "warn", "neutral"];
+const LIGHT_SHORT_CONTRAST: f64 = 2.0;
 
 /// The least contrast on a dark background, which the dark column was
 /// lightened to reach.
@@ -157,7 +162,11 @@ fn the_level_colours_stay_apart_in_every_simulated_vision() {
 #[test]
 fn every_colour_has_its_contrast_against_its_background() {
     let all = |dark| series(dark).into_iter().chain(levels(dark));
-    let short: Vec<String> = (all(false).map(|(n, c)| (n, contrast(c, WHITE), LIGHT_CONTRAST)))
+    let light = |n: &str| match LIGHT_SHORT.contains(&n) {
+        true => LIGHT_SHORT_CONTRAST,
+        false => LIGHT_CONTRAST,
+    };
+    let short: Vec<String> = (all(false).map(|(n, c)| (n, contrast(c, WHITE), light(n))))
         .chain(all(true).map(|(n, c)| (n, contrast(c, DARK), DARK_CONTRAST)))
         .filter(|&(_, have, need)| have < need)
         .map(|(n, have, need)| format!("{n}: {have:.2} under {need}"))
@@ -174,4 +183,13 @@ fn a_colour_that_collapses_for_protanopia_is_caught() {
     let close = collapsing(&set);
     assert!(close.iter().any(|c| c.contains("protanopia")), "{close:?}");
     assert!(!close.iter().any(|c| c.contains("normal")), "{close:?}");
+}
+
+#[test]
+fn only_the_accepted_colours_fall_under_three_to_one_on_white() {
+    let under: Vec<&str> = (series(false).into_iter().chain(levels(false)))
+        .filter(|&(_, c)| contrast(c, WHITE) < LIGHT_CONTRAST)
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(under, LIGHT_SHORT);
 }

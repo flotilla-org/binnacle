@@ -23,6 +23,15 @@ pub(super) const DECLARED_COLORS: usize = 4096;
 /// The most colours a colour source's values keep, by label.
 const SOURCE_COLORS: usize = 4096;
 
+/// The most labels whose palette index a chart keeps: past it a label
+/// takes an index from a hash of itself, the same each time but not kept,
+/// so a series field with a value per row costs no more.
+pub const ASSIGNED_LABELS: usize = 4096;
+
+/// The indexes a label past [`ASSIGNED_LABELS`] spreads over: every
+/// colour and variant once.
+const HASHED_INDEXES: u32 = 18;
+
 /// Which rule painted a mark, so a threshold's level, which depends on
 /// each value, knows whether it comes before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,9 +45,12 @@ pub(super) enum Rule {
 /// A chart's colour state while it is open.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Palette {
-    /// Each label's palette index, in the order first painted (or
-    /// restored).
-    assigned: Vec<(String, u32)>,
+    /// Each label kept, in the order first painted (or restored), and its
+    /// palette index.
+    order: Vec<String>,
+    assigned: HashMap<String, u32>,
+    /// Past every index assigned.
+    next: u32,
     /// The colours `Paint::Declared` indexes.
     pub declared: Vec<Color>,
     /// The colours a colour source's values carry, by the label of the
@@ -57,15 +69,27 @@ impl Palette {
         if let Some(i) = category {
             return i as u32;
         }
-        if let Some(&(_, i)) = self.assigned.iter().find(|(l, _)| l == label) {
+        if let Some(&i) = self.assigned.get(label) {
             return i;
         }
-        let next = (self.assigned.iter().map(|&(_, i)| i + 1))
-            .chain([categories as u32])
-            .max()
-            .unwrap_or(0);
-        self.assigned.push((label.to_owned(), next));
+        let categories = categories as u32;
+        if self.order.len() >= ASSIGNED_LABELS {
+            return categories + hash(label) % HASHED_INDEXES;
+        }
+        let next = self.next.max(categories);
+        self.keep(label, next);
         next
+    }
+
+    /// Keeps `label` at palette index `i`, if it has none and there is
+    /// room.
+    fn keep(&mut self, label: &str, i: u32) {
+        if self.order.len() >= ASSIGNED_LABELS || self.assigned.contains_key(label) {
+            return;
+        }
+        self.order.push(label.to_owned());
+        self.assigned.insert(label.to_owned(), i);
+        self.next = self.next.max(i.saturating_add(1));
     }
 
     /// `color` as a declared Paint, if the chart can keep another.
@@ -177,19 +201,31 @@ impl Chart {
 
     /// Each label's palette index, in the order first painted: what a
     /// host saves with the chart's live state, so a series that returns,
-    /// after a reopen too, takes its old colour.
+    /// after a reopen too, takes its old colour. Labels painted by an
+    /// earlier rule (the spec's `colors`, a declared colour, a level) are
+    /// here too, so their indexes stay theirs if that rule goes. At most
+    /// [`ASSIGNED_LABELS`].
     pub fn series_colors(&self) -> Vec<(String, u32)> {
-        self.palette.assigned.clone()
+        (self.palette.order.iter())
+            .map(|l| (l.clone(), self.palette.assigned[l]))
+            .collect()
     }
 
     /// Gives labels the palette indexes `colors` saved, ahead of any they
-    /// would take; labels already painted keep theirs. A new label takes
-    /// the next index past them all.
+    /// would take; labels already painted keep theirs, and past
+    /// [`ASSIGNED_LABELS`] the rest are not kept. A new label takes the
+    /// next index past them all. Two labels may share an index, as a
+    /// hand-made save might say: they share a colour and its variant.
     pub fn restore_series_colors(&mut self, colors: &[(String, u32)]) {
         for (label, i) in colors {
-            if !self.palette.assigned.iter().any(|(l, _)| l == label) {
-                self.palette.assigned.push((label.clone(), *i));
-            }
+            self.palette.keep(label, *i);
         }
     }
+}
+
+/// A label's hash, the same in every run (FNV-1a).
+fn hash(label: &str) -> u32 {
+    (label.bytes()).fold(0x811c_9dc5, |h: u32, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
 }

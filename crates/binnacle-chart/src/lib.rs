@@ -17,8 +17,8 @@ mod spec;
 mod text;
 
 pub use chart::{
-    Chart, ChartEffect, ChartField, ChartRequests, EMPTY_LABEL, HISTORY_ROWS, History, MAX_SERIES,
-    NULL_LABEL, Surface,
+    ASSIGNED_LABELS, Chart, ChartEffect, ChartField, ChartRequests, EMPTY_LABEL, HISTORY_ROWS,
+    History, MAX_SERIES, NULL_LABEL, Surface,
 };
 pub use filter::BIND_PREFIX;
 pub use infer::{

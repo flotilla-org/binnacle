@@ -32,6 +32,7 @@ use crate::snapshot::{
 };
 use crate::spec::{ChartSpec, TimeWindow};
 use crate::text::{Measurer, TextMeasure, TextStyle};
+pub use colors::ASSIGNED_LABELS;
 use interact::Focus;
 use series::{Time, at_ms};
 use time::MarkFocus;

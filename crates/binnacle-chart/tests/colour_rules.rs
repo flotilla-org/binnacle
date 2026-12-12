@@ -5,9 +5,9 @@
 //! channel.
 
 use binnacle_chart::{
-    BUSY_LINE_WIDTH, BarSpec, Chart, ChartField, ChartSchema, ChartSpec, ColorChoice, Colors,
-    FieldKind, FieldSupport, GroupingSupport, LINE_WIDTH, Paint, SchemaField, StateTimelineSpec,
-    Surface, TimeSeriesSpec, Variant, YChannel,
+    ASSIGNED_LABELS, BUSY_LINE_WIDTH, BarSpec, Chart, ChartField, ChartSchema, ChartSpec,
+    ColorChoice, Colors, FieldKind, FieldSupport, GroupingSupport, LINE_WIDTH, Paint, SchemaField,
+    StateTimelineSpec, Surface, TimeSeriesSpec, Variant, YChannel,
 };
 use binnacle_core::{AggregateValue, Key};
 use binnacle_format::facts::{CategoryFacts, Threshold};
@@ -486,4 +486,33 @@ fn restoring_colours_never_repaints_a_label_already_painted() {
     let f = settled(&mut s);
     assert_eq!(paint(&f, "build").unwrap().0, Paint::Series(0), "kept");
     assert_eq!(paint(&f, "lint").unwrap().0, Paint::Series(5), "restored");
+}
+
+#[test]
+fn past_the_labels_a_chart_keeps_a_label_takes_a_steady_index_it_does_not_keep() {
+    let saved: Vec<(String, u32)> = (0..ASSIGNED_LABELS + 10)
+        .map(|i| (format!("old{i}"), i as u32))
+        .collect();
+    let mut s = scenario(
+        BarSpec::new(STATE).series(STAGE),
+        vec![job("done", "build"), job("done", "test")],
+    );
+    s.chart.restore_series_colors(&saved);
+    assert_eq!(
+        s.chart.series_colors().len(),
+        ASSIGNED_LABELS,
+        "the rest not kept"
+    );
+    let f = settled(&mut s);
+    let index = |f: &ChartFrame, stage| match paint(f, stage).unwrap().0 {
+        Paint::Series(i) => i,
+        other => panic!("{other:?}"),
+    };
+    let (build, test) = (index(&f, "build"), index(&f, "test"));
+    assert!(build < 18 && test < 18, "{build} {test}");
+    assert_eq!(s.chart.series_colors().len(), ASSIGNED_LABELS);
+    // The same each time it is painted.
+    s.replace(vec![job("done", "test"), job("done", "build")]);
+    let f = settled(&mut s);
+    assert_eq!((index(&f, "build"), index(&f, "test")), (build, test));
 }
