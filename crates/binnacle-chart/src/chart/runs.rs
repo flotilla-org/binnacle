@@ -70,7 +70,8 @@ impl Runs {
 
     /// A history row: `entity` went from `from` to `to` at `at`. The first
     /// change held for an entity says what it was in before, from `floor`
-    /// (the start of the window read).
+    /// (the start of the window read, or the earliest change read), if
+    /// that is before the change.
     pub fn transition(
         &mut self,
         entity: &str,
@@ -81,10 +82,11 @@ impl Runs {
     ) {
         let runs = self.by.entry(entity.to_owned()).or_default();
         if let Some(from) = from
+            && floor < at
             && runs.first().is_none_or(|r| r.start >= at)
         {
             let before = Run {
-                start: floor.min(at),
+                start: floor,
                 end: Some(at),
                 state: from,
             };
@@ -108,6 +110,9 @@ impl Runs {
     }
 
     /// Drops the runs that ended before `before`, which no window shows.
+    /// The chart prunes at its window's start, so only when it has a
+    /// window: without one, every run held is drawn (up to
+    /// [`RUNS_PER_ENTITY`] an entity).
     pub fn prune(&mut self, before: i64) {
         self.by.retain(|_, runs| {
             runs.retain(|r| r.end.is_none_or(|e| e >= before));

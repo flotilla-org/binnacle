@@ -100,8 +100,9 @@ pub(super) struct HistoryRead {
     values: Vec<Option<Value>>,
     done: bool,
     /// The start of the window asked for: what a first change was in
-    /// before is drawn from here.
-    floor: i64,
+    /// before is drawn from here. With no window, from the earliest
+    /// change read.
+    floor: Option<i64>,
 }
 
 impl HistoryRead {
@@ -132,6 +133,12 @@ pub(super) struct Timeline {
 
 /// An entity's identity, or a state's: its text, or its value written
 /// plainly.
+/// The entity a row's `row` value names: none for a null, which no runs
+/// are kept for, so null rows never share one entity's runs.
+pub(super) fn entity_of(value: &Value) -> Option<String> {
+    (!matches!(value, Value::Null)).then(|| identity(value))
+}
+
 pub(super) fn identity(value: &Value) -> String {
     match value {
         Value::Text(t) => t.clone(),
@@ -173,7 +180,7 @@ impl Chart {
             count: None,
             values: Vec::new(),
             done: false,
-            floor: 0,
+            floor: None,
         });
     }
 
@@ -189,6 +196,12 @@ impl Chart {
         let Some(h) = self.timeline.history.as_mut() else {
             return;
         };
+        // The log is a snapshot, read once on open: its runs are built, and
+        // recording carries on from the main source. A later change to it
+        // would only replay what is held.
+        if h.done {
+            return;
+        }
         let count = h.count.unwrap_or(0);
         let count = match notice {
             ChangeNotice::Reset(n) | ChangeNotice::Refiltered(n) => n,
@@ -237,10 +250,12 @@ impl Chart {
             .filter_map(|row| {
                 let at = self.time_of(&row[2])? as i64;
                 let from = from.then(|| row[3].clone());
-                Some((identity(&row[0]), from, row[1].clone(), at))
+                Some((entity_of(&row[0])?, from, row[1].clone(), at))
             })
             .collect();
         changes.sort_by_key(|c| c.3);
+        let earliest = changes.first().map_or(i64::MAX, |c| c.3);
+        let floor = floor.unwrap_or(earliest);
         for (entity, from, to, at) in changes {
             self.timeline.runs.transition(&entity, from, to, at, floor);
         }
@@ -270,12 +285,13 @@ impl Chart {
             return;
         }
         h.asked = true;
+        h.floor = None;
         let at = h.source.at;
         let sort = SortSpec::new(vec![SortColumn::ascending(at)]);
         let mut spec = ViewSpec::default().with_sort(Axis::Rows, sort);
         if let Some((from, to)) = window {
             let (from, to) = (from.floor() as i64, to.ceil() as i64);
-            h.floor = from;
+            h.floor = Some(from);
             let between = Comparison::Between(Scalar::Date(from), Scalar::Date(to));
             let conditions = ConditionTree::from(vec![Condition::compare(at, between)]);
             spec.rows.filter = FilterSpec::default().with_conditions(conditions);
@@ -298,12 +314,12 @@ impl Chart {
         }
         let seen: Vec<(String, Value, Option<i64>, Option<i64>)> = (self.values.chunks(width))
             .filter(|row| row.iter().all(Option::is_some))
-            .map(|row| {
+            .filter_map(|row| {
                 let cell = |i: usize| row[i].as_ref().expect("all held");
                 let ms = |i: usize| self.time_of(cell(i)).map(|t| t as i64);
                 let start = time.then(|| ms(2)).flatten();
                 let ends = end.then(|| ms(2 + usize::from(time))).flatten();
-                (identity(cell(0)), cell(1).clone(), start, ends)
+                Some((entity_of(cell(0))?, cell(1).clone(), start, ends))
             })
             .collect();
         for (entity, state, start, end) in seen {
@@ -321,8 +337,9 @@ impl Chart {
             let Some(row) = window_row(p, window) else {
                 continue;
             };
-            if let Some(Some(v)) = self.values.get(row * width) {
-                let entity = identity(v);
+            if let Some(Some(v)) = self.values.get(row * width)
+                && let Some(entity) = entity_of(v)
+            {
                 self.timeline.runs.removed(&entity, now);
             }
         }
@@ -563,7 +580,9 @@ impl Chart {
             let Some(Some(entity)) = self.values.get(row * width) else {
                 continue;
             };
-            let entity = identity(entity);
+            let Some(entity) = entity_of(entity) else {
+                continue;
+            };
             shown.push(entity.clone());
             for s in self.stretches(&entity, domain, columns) {
                 let paint = match &s.state {
@@ -673,7 +692,7 @@ impl Chart {
     fn run_state_text(&self, run: &RunMark) -> Option<String> {
         let m = self.bands.measure();
         let row = window_row(m.position_of(run.key)?, m.window_start())?;
-        let entity = identity(self.values.get(row * self.width())?.as_ref()?);
+        let entity = entity_of(self.values.get(row * self.width())?.as_ref()?)?;
         let start = run.start.unix_millis();
         let held = (self.timeline.runs.of(&entity).iter()).find(|r| r.start == start)?;
         Some(self.state_text(&held.state))

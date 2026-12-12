@@ -720,3 +720,102 @@ fn a_run_its_end_field_ended_stays_one_run_when_read_again() {
         .collect();
     assert_eq!(runs, [(10, Some(25))]);
 }
+
+#[test]
+fn without_a_window_the_log_starts_the_timeline_at_its_earliest_change() {
+    let rows = vec![
+        convoy("alpha", "running", Some(20)),
+        convoy("bravo", "idle", Some(30)),
+    ];
+    let mut s = with_log(rows, &log());
+    let mut chart = Chart::new(StateTimelineSpec::new(NAME, STATE).time(SINCE));
+    chart.set_field(NAME, ChartField::new("Name"));
+    chart.set_field(STATE, state_field());
+    chart.set_now(Timestamp::from_unix_millis(at(60)));
+    chart.set_history(Some(History::new(CONVOY, TO, AT).from(FROM)));
+    s.chart = chart;
+    let f = settled(&mut s);
+    let asks = history_asks(&s);
+    assert!(asks[0].rows.filter.conditions.conditions().is_empty());
+    let (ok, critical, idle) = (
+        Paint::Level(Level::Ok),
+        Paint::Level(Level::Critical),
+        Paint::Category(2),
+    );
+    // Alpha's first change is the log's earliest: what it was in before
+    // has no start to draw from, so it is left out (not drawn from 1970).
+    assert_eq!(
+        runs_of(&f, "alpha"),
+        [(5, Some(15), ok), (15, Some(20), critical), (20, None, ok)]
+    );
+    assert_eq!(runs_of(&f, "bravo"), [(5, Some(30), ok), (30, None, idle)]);
+    let left = f.runs.iter().map(|r| r.rect.x).fold(f32::MAX, f32::min);
+    assert!((left - f.plot.x).abs() < 1e-3, "the domain starts at 10:05");
+}
+
+#[test]
+fn rows_with_a_null_entity_keep_no_runs_and_share_none() {
+    type Named = (Option<&'static str>, &'static str, i64);
+    let rows: Vec<Named> = vec![
+        (None, "running", 10),
+        (Some("alpha"), "idle", 20),
+        (None, "failed", 30),
+    ];
+    let name = |c: &Named| c.0;
+    let source = MemorySource::<Named>::new(rows.len(), 3)
+        .bytes_column(NAME, move |c: &Named| name(c).map(|n| n.as_bytes().into()))
+        .text_column(NAME, move |c: &Named| name(c).map(Into::into))
+        .bytes_column(STATE, |c: &Named| Some(c.1.as_bytes().into()))
+        .text_column(STATE, |c: &Named| Some(c.1.into()))
+        .date_column(SINCE, |c: &Named| Some(at(c.2)));
+    let mut chart = Chart::new(spec());
+    chart.set_field(STATE, state_field());
+    chart.set_now(Timestamp::from_unix_millis(at(60)));
+    // The log names a null convoy too.
+    let log: Vec<Change> = vec![("", "idle", "running", 5.0)];
+    let changes = MemorySource::<Change>::new(log.len(), 4)
+        .bytes_column(CONVOY, |_: &Change| None)
+        .text_column(CONVOY, |_: &Change| None)
+        .bytes_column(FROM, |c: &Change| Some(c.1.as_bytes().into()))
+        .text_column(FROM, |c: &Change| Some(c.1.into()))
+        .bytes_column(TO, |c: &Change| Some(c.2.as_bytes().into()))
+        .text_column(TO, |c: &Change| Some(c.2.into()))
+        .date_column(AT, |c: &Change| Some(at(0) + (c.3 * 60_000.0) as i64));
+    chart.set_history(Some(History::new(CONVOY, TO, AT).from(FROM)));
+    let surface = Surface::new(60.0, 4.0);
+    let mut s = ChartScenario::new(rows, GroupedMemory::new(source), chart, surface);
+    s.history = Some(Box::new(OwnedGrouped {
+        rows: log,
+        source: GroupedMemory::new(changes),
+    }));
+    s.frame();
+    s.frame();
+    let f = s.frame();
+    assert_eq!(f.bands.len(), 3);
+    let minute = |t: Timestamp| (t.unix_millis() - at(0)) / 60_000;
+    let runs: Vec<(i64, Option<i64>)> = (f.runs.iter())
+        .map(|r| (minute(r.start), r.end.map(minute)))
+        .collect();
+    assert_eq!(runs, [(20, None)], "alpha's alone");
+}
+
+#[test]
+fn the_log_once_read_takes_no_more_notices_and_its_runs_stay_as_they_are() {
+    let rows = vec![
+        convoy("alpha", "running", Some(20)),
+        convoy("bravo", "idle", Some(30)),
+    ];
+    let mut s = with_log(rows, &log());
+    let before = settled(&mut s);
+    // The log changes after open, and its notices come in.
+    s.chart
+        .history_notice(ChangeNotice::Inserted { at: 4, n: 1 });
+    s.chart.history_notice(ChangeNotice::ContentChanged(0..4));
+    s.chart.history_notice(ChangeNotice::Reset(9));
+    let requests = s.chart.begin_frame(Surface::new(60.0, 6.0));
+    assert_eq!(requests.history, None, "no rows asked again");
+    let after = settled(&mut s);
+    assert_eq!(history_asks(&s).len(), 1);
+    assert_eq!(runs_of(&after, "alpha"), runs_of(&before, "alpha"));
+    assert_eq!(runs_of(&after, "bravo"), runs_of(&before, "bravo"));
+}
