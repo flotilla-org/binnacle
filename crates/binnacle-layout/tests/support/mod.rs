@@ -294,10 +294,13 @@ pub fn window(tc: &TestCase) -> Window {
         true => Window::Last {
             last: Duration(step(tc)),
         },
-        false => Window::Range {
-            from: tc.draw(ms()),
-            to: tc.draw(ms()),
-        },
+        false => {
+            let (a, b) = (tc.draw(ms()), tc.draw(ms()));
+            Window::Range {
+                from: a.min(b),
+                to: a.max(b) + 1,
+            }
+        }
     }
 }
 

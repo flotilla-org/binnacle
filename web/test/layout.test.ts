@@ -559,6 +559,9 @@ describe("versions 2 and 3: the order, every part optional, the charts, and vers
       h.settled();
       expect(restore(h, layout)).toBe(true);
       expect(read(h).sizes.cols).toEqual(layout.sizes!.cols);
+      // Its charts, as the Rust crate wrote them, come back on the next read.
+      expect(layout.charts!.map((c) => c.type)).toEqual(["bar", "time-series", "gauge"]);
+      expect(readLayout(h.snapshot, { grid: h.grid, feed: h.feed, restored: layout }).charts).toEqual(layout.charts);
     } finally {
       h.destroy();
     }

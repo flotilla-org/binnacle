@@ -272,6 +272,8 @@ fn what_the_document_does_not_define_is_an_error() {
         r##"{"type":"bar","options":{"colors":{"done":{"light":"#000000"}}}}"##,
         r#"{"type":"time-series","window":{"last":"six hours"}}"#,
         r#"{"type":"time-series","window":{"last":"PT6H","from":0}}"#,
+        r#"{"type":"time-series","window":{"from":10,"to":10}}"#,
+        r#"{"type":"state-timeline","window":{"from":10,"to":5}}"#,
         r#"{"type":"gauge","options":{"style":"bar"}}"#,
         r#"{"type":"histogram","value":{"field":"latency","bins":{"width":5,"count":3}}}"#,
         r#"{"x":{"field":"stage"}}"#,

@@ -263,11 +263,39 @@ pub struct StateTimelineSpec<Id> {
 /// (`{"last": "PT6H"}`, an ISO 8601 duration), or a fixed range in
 /// milliseconds since the Unix epoch (`{"from", "to"}`). Left out, all
 /// rows.
+/// A range must run forwards: one whose `to` is not past its `from` is
+/// an error.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged, deny_unknown_fields)]
+#[serde(untagged, deny_unknown_fields, try_from = "RawWindow")]
 pub enum Window {
     Last { last: Duration },
     Range { from: i64, to: i64 },
+}
+
+/// The time a chart shows by default: the last ISO 8601 duration up to
+/// now (`{"last": "PT6H"}`), or a fixed range in milliseconds since the
+/// Unix epoch (`{"from", "to"}`, `to` after `from`). Left out, all rows.
+// A window as written, before its range is checked.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+#[schemars(rename = "Window")]
+enum RawWindow {
+    Last { last: Duration },
+    Range { from: i64, to: i64 },
+}
+
+impl TryFrom<RawWindow> for Window {
+    type Error = String;
+
+    fn try_from(raw: RawWindow) -> Result<Window, String> {
+        match raw {
+            RawWindow::Last { last } => Ok(Window::Last { last }),
+            RawWindow::Range { from, to } if to > from => Ok(Window::Range { from, to }),
+            RawWindow::Range { from, to } => Err(format!(
+                "a window's range runs forwards: {to} is not after {from}"
+            )),
+        }
+    }
 }
 
 /// An ISO 8601 duration ([`Step::parse`] reads it): a fixed length

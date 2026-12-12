@@ -1236,7 +1236,7 @@
           "type": "object"
         }
       ],
-      "description": "The time a chart shows by default: the last duration up to now (`{\"last\": \"PT6H\"}`, an ISO 8601 duration), or a fixed range in milliseconds since the Unix epoch (`{\"from\", \"to\"}`). Left out, all rows."
+      "description": "The time a chart shows by default: the last duration up to now (`{\"last\": \"PT6H\"}`, an ISO 8601 duration), or a fixed range in milliseconds since the Unix epoch (`{\"from\", \"to\"}`). Left out, all rows. A range must run forwards: one whose `to` is not past its `from` is an error."
     },
     "YChannel": {
       "additionalProperties": false,
