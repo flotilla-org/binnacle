@@ -458,9 +458,13 @@ impl Chart {
             )
         };
         if !bucketed {
+            // Each edge at the column edge nearest it, so neighbours never
+            // share a column; a run narrower than one still gets one.
+            let edge = |t: f64| ((t - from) / per).round().clamp(0.0, columns as f64) as usize;
             return (runs.into_iter())
                 .map(|r| {
-                    let (first, last) = span(&r);
+                    let first = edge(r.start as f64).min(columns.saturating_sub(1));
+                    let last = edge(r.end.unwrap_or(now) as f64).max(first + 1) - 1;
                     Stretch {
                         first,
                         last,
@@ -530,8 +534,10 @@ impl Chart {
             let Some(row) = window_row(item.position, window) else {
                 continue;
             };
+            // A band only partly in view is left out, as a gauge's line
+            // is, until it scrolls wholly in.
             let y = p.y + item.offset;
-            if y + item.size > p.y + p.height + 1e-3 {
+            if item.offset < -1e-3 || y + item.size > p.y + p.height + 1e-3 {
                 continue;
             }
             let label = self.band_label(row);
@@ -693,7 +699,7 @@ impl Chart {
     }
 
     /// A scroll of the entity rows: by a distance, by whole rows, or to a
-    /// share of the way.
+    /// share of the way; on a terminal, to the nearest whole row.
     pub(super) fn timeline_scroll(&mut self, action: &binnacle_core::Action) {
         use binnacle_core::Action;
         match *action {
@@ -712,7 +718,13 @@ impl Chart {
             } => {
                 self.bands.scroll_to(fraction);
             }
-            _ => {}
+            _ => return,
+        }
+        // A terminal draws whole lines: the rows land on the nearest one.
+        let anchor = self.bands.anchor();
+        if self.measurer.cells() && anchor.offset.abs() > 1e-3 {
+            let past = anchor.offset > self.measurer.line_height() / 2.0;
+            self.bands.scroll_to_item(anchor.position + u64::from(past));
         }
     }
 }
