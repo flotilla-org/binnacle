@@ -17,8 +17,8 @@ use binnacle_core::{
     AggregateValue, Axis, AxisConfig, AxisState, ChangeNotice, Condition, DrillDown, Generation,
     Key, Level, Position, Rect, Value as Listed, ViewSpec,
 };
-use binnacle_format::palette::Color;
 use binnacle_format::facts::FieldFacts;
+use binnacle_format::palette::Color;
 use binnacle_format::units::unit_factor;
 use binnacle_format::{
     FixedOffset, FormatContext, FormatOptions, Role, Timestamp, Value, Zone, format_stable,
@@ -421,14 +421,16 @@ impl Chart {
     /// measure in a third unit, is not applied: the chart draws the rest
     /// ([`check`](crate::check)), asking for its view again.
     pub fn set_schema(&mut self, schema: &ChartSchema, support: &GroupingSupport) {
+        let sources = self.color_sources.clone();
         for f in &schema.fields {
             self.fields.insert(f.key, f.field.clone());
             // The colour source a field names, if the schema has it as a
-            // `color`-role field.
+            // `color`-role field the source can split columns by.
             let source = (f.field.facts.color.as_ref()).and_then(|name| {
                 (schema.fields.iter())
                     .find(|c| c.name == *name && c.roles.contains(&Role::Color))
                     .map(|c| c.key)
+                    .filter(|&c| support.pivots(c))
             });
             match source {
                 Some(color) => self.color_sources.insert(f.key, color),
@@ -439,7 +441,11 @@ impl Chart {
         let availability = check(&self.asked, schema, support);
         self.unavailable = availability.unavailable;
         self.not_applied = availability.not_applied;
-        self.respec(availability.applied);
+        match self.color_sources == sources {
+            true => self.respec(availability.applied),
+            // What the chart reads has changed, if not its spec.
+            false => self.redraw(availability.applied),
+        }
     }
 
     /// Names `color`, a field whose values are colours, as the colour
@@ -685,7 +691,9 @@ impl Chart {
         let w = fields.len();
         let at = match &self.applied {
             ChartSpec::StateTimeline(_) => 1,
-            ChartSpec::TimeSeries(ts) => 1 + ts.y.iter().filter(|y| y.value.field.is_some()).count(),
+            ChartSpec::TimeSeries(ts) => {
+                1 + ts.y.iter().filter(|y| y.value.field.is_some()).count()
+            }
             _ => return,
         };
         let learned: Vec<(String, Color)> = (self.values.chunks(w))
