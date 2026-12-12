@@ -35,6 +35,21 @@ impl Step {
         duration_of(text).filter(|step| step.span().is_some_and(|s| s <= MAX_SPAN))
     }
 
+    /// The step as an ISO 8601 duration that [`Step::parse`] reads back
+    /// as it: a fixed length in its largest whole unit (`PT6H`, `PT90M`,
+    /// `PT0.25S`), else a calendar unit (`P1D`, `P2W`, `P3M`).
+    pub fn iso(self) -> String {
+        match self {
+            Step::Millis(n) if n % 3_600_000 == 0 => format!("PT{}H", n / 3_600_000),
+            Step::Millis(n) if n % 60_000 == 0 => format!("PT{}M", n / 60_000),
+            Step::Millis(n) if n % 1000 == 0 => format!("PT{}S", n / 1000),
+            Step::Millis(n) => format!("PT{}.{:03}S", n / 1000, n % 1000),
+            Step::Days(n) => format!("P{n}D"),
+            Step::Weeks(n) => format!("P{n}W"),
+            Step::Months(n) => format!("P{n}M"),
+        }
+    }
+
     /// About how many milliseconds the step spans, a month counted as 31
     /// days; `None` past what an `i64` holds.
     pub fn span(self) -> Option<i64> {

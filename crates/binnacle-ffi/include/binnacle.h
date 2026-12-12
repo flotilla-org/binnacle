@@ -1422,8 +1422,9 @@ typedef struct {
 } BinnacleNames;
 
 /* Loads a Layout, the portable document crates/binnacle-layout describes
- * (layout.schema.json), from len bytes of JSON of version 1 or 2, naming
- * items as names does. Each part the layout sets is restored as
+ * (layout.schema.json), from len bytes of JSON of version 1, 2 or 3,
+ * naming items as names does. Its charts are not the Grid's: the handle
+ * keeps them, and the next save writes them back. Each part the layout sets is restored as
  * binnacle-layout's Layout::restore does: the pins, Size Overrides (others
  * cleared) and band thicknesses at once, the View Spec as a request, and
  * each axis of the order as a MOVE_REQUESTED of the listed items to
@@ -1443,7 +1444,8 @@ int binnacle_grid_load_layout(BinnacleGrid *grid, const BinnacleNames *names,
  * binnacle-layout's Layout::read reads it, with an axis's order the items
  * the last load's order and the header moves since placed first (unset
  * while there are none, or a sort or grouping orders the axis), and with
- * what the last loaded layout held for IDs names does not list put back. */
+ * what the last loaded layout held for IDs names does not list, and its
+ * charts, put back. */
 int binnacle_grid_save_layout(BinnacleGrid *grid, const BinnacleNames *names,
                               BinnacleText *out);
 
