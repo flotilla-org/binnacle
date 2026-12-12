@@ -107,3 +107,34 @@ fn nine_bar_series_hatch_past_six_and_a_declared_colour_shows_as_it_is() {
     let spec = ChartSpec::from(BarSpec::new(STATE).series(STAGE)).with_colors(colors);
     insta::assert_snapshot!(drawn(rows, source, spec, (64, 14), (1.0, 8.0)));
 }
+
+#[test]
+fn a_declared_colour_on_a_terminal_without_rgb_is_the_nearest_ansi_colour() {
+    let rows: Vec<Job> = vec![("done", "a"), ("done", "b")];
+    let source = MemorySource::<Job>::new(rows.len(), 2)
+        .bytes_column(STATE, |j: &Job| Some(j.0.as_bytes().into()))
+        .text_column(STATE, |j: &Job| Some(j.0.into()))
+        .bytes_column(STAGE, |j: &Job| Some(j.1.as_bytes().into()))
+        .text_column(STAGE, |j: &Job| Some(j.1.into()));
+    let colors = Colors::default().with("a", ColorChoice::parse("#FF9900").unwrap());
+    let spec = ChartSpec::from(BarSpec::new(STATE).series(STAGE)).with_colors(colors);
+    let mut grouped = GroupedMemory::new(source);
+    let mut source = Grouped {
+        source: &mut grouped,
+        rows: &rows,
+    };
+    let mut chart = Chart::new(spec);
+    let surface = Surface::new(20.0, 8.0).dots(1.0, 8.0);
+    for _ in 0..4 {
+        frame(&mut chart, &mut source, surface);
+    }
+    let snapshot = frame(&mut chart, &mut source, surface);
+    let area = Rect::new(0, 0, 20, 8);
+    let mut buf = Buffer::empty(area);
+    render_chart(&snapshot, &ChartTheme::ansi(), area, &mut buf);
+    let swatch = (0..20)
+        .map(|x| &buf[(x, 0)])
+        .find(|c| c.symbol() == "■")
+        .unwrap();
+    assert_eq!(swatch.fg, Color::Yellow, "orange is nearest ANSI yellow");
+}
