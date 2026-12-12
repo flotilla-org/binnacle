@@ -141,7 +141,9 @@ fn a_chart_spec_round_trips_through_json_and_cbor(tc: TestCase) {
 
 #[hegel::test(test_cases = 300)]
 fn a_saved_chart_opens_as_the_chart_it_was(tc: TestCase) {
+    // As a host reads one: through JSON, which writes -0 as 0.
     let doc = support::chart_spec(&tc, None);
+    let doc = ChartSpec::<String>::from_json(&doc.to_json()).unwrap();
     let known: IdTable<String, String> = IdTable::new(
         [],
         (support::POOL.iter().enumerate()).map(|(i, n)| (n.to_string(), Key(i as u64))),
