@@ -10,6 +10,7 @@ use binnacle_chart::{
 };
 use binnacle_core::{Axis, Comparison, ConditionKind, Key, Level, Scalar};
 use binnacle_format::Timestamp;
+use binnacle_format::interval::Step;
 use binnacle_group::GroupedMemory;
 use binnacle_memory::MemorySource;
 use binnacle_testkit::chart::{ChartFrame, ChartScenario};
@@ -115,9 +116,22 @@ fn a_dense_series_draws_pixel_wide_buckets_and_zoomed_in_its_rows_again() {
         .map(|v| v.aggregate.as_str())
         .collect();
     assert_eq!(figures, ["first", "last", "minimum", "maximum", "count"]);
-    let duration = format!("PT{}S", width_ms as f64 / 1000.0);
-    let level = Level::bucketed(TIME, binnacle_core::Bucket::interval(duration, "UTC"));
-    assert_eq!(grouping.row_levels, [level]);
+    // Bucketed by an interval a bucket wide, in UTC, however its seconds
+    // are spelled.
+    let [
+        Level::Field {
+            field,
+            bucket: Some(bucket),
+            ..
+        },
+    ] = &grouping.row_levels[..]
+    else {
+        panic!("one bucketed level: {:?}", grouping.row_levels);
+    };
+    assert_eq!(*field, TIME);
+    assert_eq!(bucket.name, "interval");
+    assert_eq!(Step::parse(&bucket.params[0]), Some(Step::Millis(width_ms)));
+    assert_eq!(bucket.params[1], "UTC");
     // A mark a column at most, never a row each.
     assert!(
         f.points.len() as i64 <= columns,

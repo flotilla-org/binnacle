@@ -190,6 +190,9 @@ impl Chart {
         if let Some((rf, rt)) = self.time.requested {
             let (rf, rt) = (rf as i64, rt as i64);
             // The window still inside what was asked: its overscan serves.
+            // Not once what was asked is four windows wide (a zoom in after
+            // a zoom out): its buckets are the old width's, and the range
+            // would hold far more than the window needs, as for rows.
             if rf <= from && to <= rt && (rt - rf) as f64 <= 4.0 * span {
                 return;
             }
@@ -389,6 +392,8 @@ impl Chart {
                 (in_window, self.read.count as f64)
             }
             Mode::Buckets(_) => {
+                // Until the view holds every bucket the chart cannot tell,
+                // and stays as it is: part of the hysteresis.
                 if !complete || self.cols.keys.len() as u64 != self.cols.count {
                     return None;
                 }
