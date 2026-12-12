@@ -90,7 +90,7 @@ impl Chart {
     /// Whether the chart chooses its level of detail: a raw time series
     /// showing a window.
     pub(super) fn detailed(&self) -> bool {
-        matches!(&self.spec, ChartSpec::TimeSeries(ts) if ts.raw()) && self.time.window.is_some()
+        matches!(&self.applied, ChartSpec::TimeSeries(ts) if ts.raw()) && self.time.window.is_some()
     }
 
     /// The width of the pixel-wide buckets drawn, if they are.
@@ -146,7 +146,7 @@ impl Chart {
     /// and maximum, then the series' row count. A source that cannot
     /// answer each figure draws no buckets.
     pub(super) fn pixel_grouping(&self, w: i64) -> Option<Grouping> {
-        let ChartSpec::TimeSeries(ts) = &self.spec else {
+        let ChartSpec::TimeSeries(ts) = &self.applied else {
             return None;
         };
         let mut values = Vec::new();
@@ -170,7 +170,7 @@ impl Chart {
     /// The range Condition pixel-wide buckets read: the columns asked for,
     /// from the first edge up to the last.
     pub(super) fn pixel_conditions(&self) -> Vec<Condition> {
-        let (ChartSpec::TimeSeries(ts), Some((from, to))) = (&self.spec, self.lod.asked) else {
+        let (ChartSpec::TimeSeries(ts), Some((from, to))) = (&self.applied, self.lod.asked) else {
             return Vec::new();
         };
         vec![
@@ -266,7 +266,7 @@ impl Chart {
 
     /// The buckets the view holds now, by start, each line's figures.
     fn viewed_buckets(&self) -> Vec<(i64, Vec<Held>)> {
-        let ChartSpec::TimeSeries(ts) = &self.spec else {
+        let ChartSpec::TimeSeries(ts) = &self.applied else {
             return Vec::new();
         };
         let measures: Vec<&AggregateValue> = (ts.y.iter())
@@ -418,7 +418,7 @@ impl Chart {
     /// At a frame boundary: the level of detail the spec and the density
     /// call for, switching to it if it differs.
     pub(super) fn choose_detail(&mut self) {
-        let pinned = match &self.spec {
+        let pinned = match &self.applied {
             ChartSpec::TimeSeries(ts) => ts.detail,
             _ => return,
         };
@@ -468,7 +468,7 @@ impl Chart {
             ..Default::default()
         };
         self.raw = match mode {
-            Mode::Rows => self.spec.raw_fields(),
+            Mode::Rows => self.applied.raw_fields(),
             Mode::Buckets(_) => None,
         };
         self.read = Read::default();
@@ -495,7 +495,7 @@ impl Chart {
     /// The window a time series shows, as the Snapshot's resolution.
     pub(super) fn resolution(&self) -> crate::snapshot::Resolution {
         use crate::snapshot::Resolution;
-        match (self.lod.mode, &self.spec) {
+        match (self.lod.mode, &self.applied) {
             (Mode::Buckets(w), _) => Resolution::Buckets {
                 width_ms: w,
                 pixel: true,

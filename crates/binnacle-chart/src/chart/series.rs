@@ -133,7 +133,7 @@ impl Chart {
     /// The zone an interval bucket names its groups in: a fixed offset by
     /// its name, any other the chart's own.
     fn bucket_zone(&self) -> BucketZone<'_> {
-        let name = match &self.spec {
+        let name = match &self.applied {
             ChartSpec::TimeSeries(ts) => ts.bucket.as_ref().and_then(|b| b.params.get(1)),
             _ => None,
         };
@@ -145,7 +145,7 @@ impl Chart {
 
     /// A time series's bucket step.
     fn bucket_step(&self) -> Option<Step> {
-        match &self.spec {
+        match &self.applied {
             ChartSpec::TimeSeries(ts) => ts
                 .bucket
                 .as_ref()
@@ -173,7 +173,7 @@ impl Chart {
     /// A histogram's bin width: its spec's, or one worked out from the
     /// values' range once read.
     pub(super) fn bin_width(&self) -> Option<f64> {
-        match &self.spec {
+        match &self.applied {
             ChartSpec::Histogram(h) => match h.bins.usable() {
                 Bins::Width(w) => Some(w),
                 Bins::Count(_) => self.bins,
@@ -185,9 +185,9 @@ impl Chart {
     /// The Grouping the chart asks for now: a histogram binned by count
     /// first asks for its values' least and greatest, to choose a width.
     pub(super) fn current_grouping(&self) -> Option<Grouping> {
-        match &self.spec {
+        match &self.applied {
             ChartSpec::Histogram(h) => Some(match self.bin_width() {
-                Some(width) => self.spec.binned(width),
+                Some(width) => self.applied.binned(width),
                 None => {
                     let mut g = Grouping::default();
                     g.col_levels = vec![Level::Values];
@@ -198,19 +198,19 @@ impl Chart {
                     g
                 }
             }),
-            _ => self.spec.view_spec().grouping,
+            _ => self.applied.view_spec().grouping,
         }
     }
 
     /// Whether a histogram is still asking for its range.
     pub(super) fn probing(&self) -> bool {
-        matches!(self.spec, ChartSpec::Histogram(_)) && self.bin_width().is_none()
+        matches!(self.applied, ChartSpec::Histogram(_)) && self.bin_width().is_none()
     }
 
     /// A probing histogram's range came: choose round bins, about the
     /// count asked for, and ask for them.
     pub(super) fn probed(&mut self) {
-        let ChartSpec::Histogram(h) = &self.spec else {
+        let ChartSpec::Histogram(h) = &self.applied else {
             return;
         };
         let Bins::Count(n) = h.bins.usable() else {
@@ -245,7 +245,7 @@ impl Chart {
     /// window and its overscan.
     /// Pixel-wide buckets read only the columns the chart lacks.
     pub(super) fn range_condition(&self) -> Vec<Condition> {
-        let ChartSpec::TimeSeries(ts) = &self.spec else {
+        let ChartSpec::TimeSeries(ts) = &self.applied else {
             return Vec::new();
         };
         if self.pixel_width().is_some() {
@@ -308,7 +308,7 @@ impl Chart {
     /// moved on (as a live one does) past the range, asks again, so rows
     /// age out through the source's notices.
     pub(super) fn want_range(&mut self) {
-        if !matches!(self.spec, ChartSpec::TimeSeries(_)) {
+        if !matches!(self.applied, ChartSpec::TimeSeries(_)) {
             return;
         }
         let wanted = self.time.window.map(|w| self.window_range(&w));
@@ -343,7 +343,7 @@ impl Chart {
         if self.probing() {
             return Vec::new();
         }
-        match (&self.spec, &self.raw) {
+        match (&self.applied, &self.raw) {
             (ChartSpec::TimeSeries(ts), Some(fields)) => {
                 let w = fields.len();
                 let mut by: HashMap<Key, Line> = HashMap::new();
@@ -402,11 +402,11 @@ impl Chart {
     /// at its start, the empty ones filled.
     fn pivot_lines(&self) -> Vec<Line> {
         let w = self.cols.keys.len();
-        let values = self.spec.values();
+        let values = self.applied.values();
         let rows: Vec<(Key, f64)> = (self.read.keys.iter().enumerate())
             .filter_map(|(r, &k)| {
                 let label = self.labels.get(r)?.as_ref()?;
-                let x = match self.spec {
+                let x = match self.applied {
                     ChartSpec::Histogram(_) => match label {
                         Value::Text(t) => t.parse().ok(),
                         other => number(other),
@@ -419,7 +419,7 @@ impl Chart {
         let starts = self.bucket_starts(rows.iter().map(|r| r.1));
         (0..w)
             .map(|c| {
-                let fill = match &self.spec {
+                let fill = match &self.applied {
                     ChartSpec::TimeSeries(ts) => ts.y[c % ts.y.len()].fills(),
                     _ => Fill::Zero,
                 };
@@ -476,8 +476,8 @@ impl Chart {
                     .collect();
                 Line {
                     key: self.cols.keys[c],
-                    title: match self.spec {
-                        ChartSpec::Histogram(_) if self.spec.series().is_none() => {
+                    title: match self.applied {
+                        ChartSpec::Histogram(_) if self.applied.series().is_none() => {
                             self.value_title(&values[0])
                         }
                         _ => self.legend_text(c),
@@ -550,12 +550,12 @@ impl Chart {
     /// Whether the range shown holds its end: the data's range does, a
     /// window does not.
     pub(super) fn closed_domain(&self) -> bool {
-        !(matches!(self.spec, ChartSpec::TimeSeries(_)) && self.time.window.is_some())
+        !(matches!(self.applied, ChartSpec::TimeSeries(_)) && self.time.window.is_some())
     }
 
     /// The range along x the chart shows: its window's, else the data's.
     pub(super) fn domain(&self, lines: &[Line]) -> Option<(f64, f64)> {
-        if let (Some(window), ChartSpec::TimeSeries(_)) = (&self.time.window, &self.spec) {
+        if let (Some(window), ChartSpec::TimeSeries(_)) = (&self.time.window, &self.applied) {
             return Some(self.window_range(window));
         }
         let data = lines.iter().flat_map(|l| l.data.iter());
@@ -576,7 +576,7 @@ impl Chart {
     /// unit, where the spec stacks: a datum sits on the ones before it at
     /// the same x on the same axis.
     fn stacked(&self, lines: &[Line]) -> Vec<Vec<(f64, Option<f64>)>> {
-        let stack = matches!(&self.spec, ChartSpec::TimeSeries(ts) if ts.stack)
+        let stack = matches!(&self.applied, ChartSpec::TimeSeries(ts) if ts.stack)
             && self.pixel_width().is_none();
         let axes = self.value_axes();
         let mut totals: HashMap<(usize, u64), f64> = HashMap::new();
@@ -633,7 +633,7 @@ impl Chart {
         let intervals = (height / (2.0 * lh)).floor().max(1.0) as usize;
         // Lines and points of measures that neither sum nor count span
         // their values; anything filled or stacked starts at zero.
-        let filled = match &self.spec {
+        let filled = match &self.applied {
             ChartSpec::TimeSeries(ts) => {
                 ts.stack || ts.style != SeriesStyle::Line && ts.style != SeriesStyle::Points
             }
@@ -711,7 +711,7 @@ impl Chart {
     /// `Some(Some(ms))` for an `interval` (a calendar step at its shortest:
     /// a day, a week, 28 days a month), `None` where it declares neither.
     fn declared_spacing(&self) -> Option<Option<f64>> {
-        let ChartSpec::TimeSeries(ts) = &self.spec else {
+        let ChartSpec::TimeSeries(ts) = &self.applied else {
             return None;
         };
         let facts = &self.fields.get(&ts.x)?.facts;
@@ -735,7 +735,7 @@ impl Chart {
         if span <= 0.0 || width <= 0.0 {
             return Vec::new();
         }
-        if matches!(self.spec, ChartSpec::Histogram(_)) {
+        if matches!(self.applied, ChartSpec::Histogram(_)) {
             for intervals in (1..=12).rev() {
                 let scale = Scale::span(lo, hi, intervals);
                 let ticks: Vec<(f64, String, f32)> = (scale.ticks.iter())
@@ -820,7 +820,7 @@ impl Chart {
 
     /// A value along x as Stable Text: a time, or a number.
     pub(super) fn x_text(&self, d: &Datum) -> String {
-        match self.spec {
+        match self.applied {
             ChartSpec::Histogram(_) => {
                 let n = |v: f64| {
                     let options = FormatOptions::default();
@@ -896,7 +896,7 @@ impl Chart {
         let axes = self.value_axes();
         let at_on = |axis: usize, v: f64| snap_y(g.scale_of(axis).at(v, plot.y, bottom));
         let at = |v: f64| at_on(0, v);
-        let (style, stack) = match &self.spec {
+        let (style, stack) = match &self.applied {
             ChartSpec::TimeSeries(ts) => (ts.style, ts.stack),
             _ => (SeriesStyle::Bars, false),
         };
@@ -948,7 +948,7 @@ impl Chart {
                         (false, Some(sp)) => sp,
                         (false, None) => (hi - lo) / 100.0,
                     };
-                    let (x0, share) = match self.spec {
+                    let (x0, share) = match self.applied {
                         ChartSpec::Histogram(_) if side == 1 => (d.x, 1.0),
                         _ => (d.x + span * (1.0 - BAR_SHARE) / 2.0, BAR_SHARE),
                     };

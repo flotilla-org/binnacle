@@ -39,7 +39,7 @@ impl Chart {
     /// least value) to 100 for a value in `%`, or a round number at or
     /// above the greatest value.
     pub(super) fn gauge_range(&self) -> (f64, f64) {
-        let ChartSpec::Gauge(gauge) = &self.spec else {
+        let ChartSpec::Gauge(gauge) = &self.applied else {
             return (0.0, 1.0);
         };
         let values: Vec<f64> = self.numbers().collect();
@@ -65,10 +65,10 @@ impl Chart {
         };
         let width = (s.width * gx).floor() / gx;
         let height = (s.height * gy).floor() / gy;
-        let values = self.spec.values().len().max(1) as f32;
+        let values = self.applied.values().len().max(1) as f32;
         let count = self.bands.measure().count() as f32;
-        let vertical = matches!(&self.spec, ChartSpec::Gauge(g) if g.style == GaugeStyle::Bar);
-        let gauge = matches!(self.spec, ChartSpec::Gauge(_));
+        let vertical = matches!(&self.applied, ChartSpec::Gauge(g) if g.style == GaugeStyle::Bar);
+        let gauge = matches!(self.applied, ChartSpec::Gauge(_));
         // A line of gauges per value down the plot, or a ring per value at
         // least `RING_CHARS` wide across it; past the plot they scroll,
         // with a column or a line kept for the scrollbar.
@@ -131,7 +131,7 @@ impl Chart {
     /// The band's label for a gauge: its group value, and the value's title
     /// where each band shows several values.
     fn gauge_label(&self, row: usize, col: usize) -> String {
-        let values = self.spec.values();
+        let values = self.applied.values();
         let band = self.band_label(row);
         let value = (values.len() > 1 || band.is_empty())
             .then(|| self.value_title(&values[col % values.len()]));
@@ -158,7 +158,7 @@ impl Chart {
     pub(super) fn stat_marks(&mut self, g: &Geometry, marks: &mut Marks) {
         let (lh, p) = (self.measurer.line_height(), g.plot);
         let (text, _, _) = self.figure(0, 0);
-        let title = self.value_title(&self.spec.values()[0]);
+        let title = self.value_title(&self.applied.values()[0]);
         let middle = p.y + ((p.height - 2.0 * lh) / 2.0).max(0.0);
         for (text, style, y) in [
             (text, TextStyle::Value, middle),

@@ -260,7 +260,7 @@ struct Read {
 pub struct Chart {
     /// The spec drawn: the one asked for, filled, less what the source
     /// cannot give ([`Chart::set_schema`]).
-    spec: ChartSpec,
+    applied: ChartSpec,
     /// The spec asked for, its missing channels filled once a schema came:
     /// what a host saves.
     asked: ChartSpec,
@@ -336,7 +336,7 @@ impl Chart {
         let config = AxisConfig::new(0, 1.0).min_size(1.0 / 1024.0);
         let mut chart = Chart {
             asked: spec.clone(),
-            spec,
+            applied: spec,
             unavailable: Vec::new(),
             not_applied: Vec::new(),
             fields: HashMap::new(),
@@ -379,8 +379,8 @@ impl Chart {
             lines: Vec::new(),
             mark_focus: None,
         };
-        chart.raw = chart.spec.raw_fields();
-        if let ChartSpec::TimeSeries(ts) = &chart.spec {
+        chart.raw = chart.applied.raw_fields();
+        if let ChartSpec::TimeSeries(ts) = &chart.applied {
             (chart.time.default, chart.time.window) = (ts.window, ts.window);
         }
         chart.want_range();
@@ -415,12 +415,12 @@ impl Chart {
     /// Draws `spec` from now: everything held for the last one is dropped,
     /// and its view asked for.
     fn respec(&mut self, spec: ChartSpec) {
-        if spec == self.spec && self.unavailable.is_empty() {
+        if spec == self.applied && self.unavailable.is_empty() {
             return;
         }
-        self.spec = spec;
-        self.raw = self.spec.raw_fields();
-        if let ChartSpec::TimeSeries(ts) = &self.spec {
+        self.applied = spec;
+        self.raw = self.applied.raw_fields();
+        if let ChartSpec::TimeSeries(ts) = &self.applied {
             (self.time.default, self.time.window) = (ts.window, ts.window);
         }
         self.time.requested = None;
@@ -499,7 +499,7 @@ impl Chart {
     /// drops only the values. A group opening or closing means nothing to
     /// a chart, whose Grouping has none.
     pub fn notice(&mut self, axis: Axis, notice: ChangeNotice) {
-        let continuous = self.spec.continuous();
+        let continuous = self.applied.continuous();
         if axis == Axis::Cols && self.raw.is_some() {
             return;
         }
@@ -553,7 +553,7 @@ impl Chart {
         self.choose_detail();
         let cols = (self.raw.is_none() && self.cols.keys.is_empty() && self.cols.count > 0)
             .then(|| 0..self.cols.count.min(MAX_SERIES));
-        let rows = match self.spec.continuous() {
+        let rows = match self.applied.continuous() {
             true => (self.read.keys.len() as u64 != self.read.count).then_some(0..self.read.count),
             false => self.bands.window_request(),
         };
@@ -571,7 +571,7 @@ impl Chart {
     /// Where the rows held start, and how many there are: the band axis's
     /// Window, or a continuous chart's every row from Position 0.
     fn row_window(&self) -> (Position, usize) {
-        match self.spec.continuous() {
+        match self.applied.continuous() {
             true => (0, self.read.keys.len()),
             false => {
                 let m = self.bands.measure();
@@ -590,7 +590,7 @@ impl Chart {
     pub fn set_window(&mut self, axis: Axis, start: Position, keys: &[Key]) {
         self.values.clear();
         match axis {
-            Axis::Rows if self.spec.continuous() => {
+            Axis::Rows if self.applied.continuous() => {
                 if start == 0 {
                     let n = self.read.count as usize;
                     self.read.keys = keys[..keys.len().min(n)].to_vec();
@@ -765,7 +765,7 @@ impl Chart {
 
     /// The time a time series shows now.
     fn shown(&self) -> Option<Shown> {
-        if !matches!(self.spec, ChartSpec::TimeSeries(_)) {
+        if !matches!(self.applied, ChartSpec::TimeSeries(_)) {
             return None;
         }
         let (from, to) = self.geometry.as_ref()?.domain?;
@@ -805,7 +805,7 @@ impl Chart {
 
     /// The unit the spec's `m`th value is in, by the aggregate's table.
     fn measure_unit(&self, m: usize) -> Option<String> {
-        let values = self.spec.values();
+        let values = self.applied.values();
         let v = values.get(m)?;
         measure_unit(v, v.field.and_then(|k| self.fields.get(&k)))
     }
@@ -817,7 +817,7 @@ impl Chart {
     /// zero unless every value on it is of a declared measure that neither
     /// sums nor counts.
     pub(crate) fn value_axes(&self) -> ValueAxes {
-        let values = self.spec.values();
+        let values = self.applied.values();
         let units: Vec<Option<String>> = (0..values.len()).map(|m| self.measure_unit(m)).collect();
         let assigned = assign_axes(&units);
         let mut axes = ValueAxes::default();
@@ -865,15 +865,15 @@ impl Chart {
     /// Works out the plot area and value scale from the values held, and
     /// sizes the band axis to the plot.
     fn lay_out_axes(&mut self) {
-        if self.spec.continuous() {
+        if self.applied.continuous() {
             return self.lay_out_continuous();
         }
-        if matches!(self.spec, ChartSpec::StateTimeline(_)) {
+        if matches!(self.applied, ChartSpec::StateTimeline(_)) {
             // Drawn once state timelines are built (#488).
             self.geometry = None;
             return;
         }
-        if !matches!(self.spec, ChartSpec::Bar(_)) {
+        if !matches!(self.applied, ChartSpec::Bar(_)) {
             self.geometry = self.lay_out_whole();
             return;
         }
@@ -1028,7 +1028,7 @@ impl Chart {
     fn level_paint(&mut self, c: usize, col: Key, value: Option<f64>) -> Paint {
         let paint = self.paint(col);
         let level = value.and_then(|v| {
-            let values = self.spec.values();
+            let values = self.applied.values();
             let field = values.get(self.measure_of(c))?.field?;
             self.fields.get(&field)?.facts.level_at(v)
         });
@@ -1050,7 +1050,7 @@ impl Chart {
     /// The label of band row `row` of the Window, as Stable Text; empty
     /// where the band is the Grand Total, or its label has not come.
     fn band_label(&self, row: usize) -> String {
-        let Some(category) = self.spec.category() else {
+        let Some(category) = self.applied.category() else {
             return String::new();
         };
         (self.labels.get(row).cloned().flatten())
@@ -1066,7 +1066,7 @@ impl Chart {
         if !self.unbound.is_empty() || !self.unavailable.is_empty() {
             return marks;
         }
-        match self.spec {
+        match self.applied {
             ChartSpec::Bar(_) => {
                 let (bars, texts, legend) = self.bar_marks(&g);
                 (marks.bars, marks.texts, marks.legend) = (bars, texts, legend);
@@ -1161,7 +1161,7 @@ impl Chart {
         }
         // Category ticks under their bands, every `stride`th so the widest
         // fits.
-        let x = self.spec.category();
+        let x = self.applied.category();
         let mut named: Vec<(Position, f32, f32, String, f32)> = Vec::new();
         for item in &strip {
             let Some(Some(label)) =
@@ -1225,8 +1225,8 @@ impl Chart {
     /// A column's legend label: its series, and its value's title where
     /// each band shows several values.
     fn legend_text(&self, col: usize) -> String {
-        let values = self.spec.values();
-        let series = self.spec.series();
+        let values = self.applied.values();
+        let series = self.applied.series();
         let label = self.cols.labels.get(col).cloned().flatten();
         // The values level is the innermost column level (`ChartSpec::grouping`),
         // so column `col` shows value `col % values.len()`.
