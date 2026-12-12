@@ -228,6 +228,14 @@ pub fn figure_value(figure: Option<Figure>) -> Value {
 
 /// An item's label: the value of the innermost level on its group path, as
 /// text; nothing for an item with none.
+/// The text of `key`'s group value at `depth` of its path.
+fn level(source: &impl ChartSource, key: Key, depth: usize) -> Value {
+    match source.path(key).and_then(|p| p.get(depth).map(|(_, v)| v.clone())) {
+        Some(binnacle_core::Value::Text(text)) => Value::Text(text),
+        _ => Value::Null,
+    }
+}
+
 fn label(source: &impl ChartSource, key: Key) -> Value {
     match source
         .path(key)
@@ -367,8 +375,18 @@ pub fn frame_with_history<'c, 'h>(
         let Some(range) = range else { continue };
         let keys = source.keys(axis, range.clone());
         chart.set_window(axis, range.start, &keys);
-        let labels: Vec<Value> = keys.iter().map(|&k| label(source, k)).collect();
+        // With a colour source, a column's path ends with its series and
+        // then its colour.
+        let colors = chart.color_level().filter(|_| axis == Axis::Cols);
+        let labels: Vec<Value> = match colors {
+            Some(at) => keys.iter().map(|&k| level(source, k, at - 1)).collect(),
+            None => keys.iter().map(|&k| label(source, k)).collect(),
+        };
         chart.set_labels(axis, range.start, &labels);
+        if let Some(at) = colors {
+            let values: Vec<Value> = keys.iter().map(|&k| level(source, k, at)).collect();
+            chart.set_colors(range.start, &values);
+        }
     }
     if let (Some((rows, _)), Some(fields)) = (chart.missing_values(), chart.raw_fields()) {
         let fields = fields.to_vec();

@@ -15,8 +15,9 @@ use std::ops::Range;
 
 use binnacle_core::{
     AggregateValue, Axis, AxisConfig, AxisState, ChangeNotice, Condition, DrillDown, Generation,
-    Key, Position, Rect, Value as Listed, ViewSpec,
+    Key, Level, Position, Rect, Value as Listed, ViewSpec,
 };
+use binnacle_format::palette::Color;
 use binnacle_format::facts::FieldFacts;
 use binnacle_format::units::unit_factor;
 use binnacle_format::{
@@ -280,6 +281,9 @@ pub struct Chart {
     unavailable: Vec<Missing>,
     not_applied: Vec<Missing>,
     fields: HashMap<Key, ChartField>,
+    /// Each field's colour source: the `color`-role field its values'
+    /// colours come from.
+    color_sources: HashMap<Key, Key>,
     bands: AxisState,
     /// The labels of the bands in the Window, parallel to it.
     labels: Vec<Option<Value>>,
@@ -354,6 +358,7 @@ impl Chart {
             unavailable: Vec::new(),
             not_applied: Vec::new(),
             fields: HashMap::new(),
+            color_sources: HashMap::new(),
             bands: AxisState::new(config),
             labels: Vec::new(),
             cols: Cols::default(),
@@ -394,7 +399,7 @@ impl Chart {
             mark_focus: None,
             timeline: timeline::Timeline::default(),
         };
-        chart.raw = chart.applied.raw_fields();
+        chart.raw = chart.read_fields();
         chart.time.default = chart.applied.window();
         chart.time.window = chart.time.default;
         chart.want_range();
@@ -418,6 +423,17 @@ impl Chart {
     pub fn set_schema(&mut self, schema: &ChartSchema, support: &GroupingSupport) {
         for f in &schema.fields {
             self.fields.insert(f.key, f.field.clone());
+            // The colour source a field names, if the schema has it as a
+            // `color`-role field.
+            let source = (f.field.facts.color.as_ref()).and_then(|name| {
+                (schema.fields.iter())
+                    .find(|c| c.name == *name && c.roles.contains(&Role::Color))
+                    .map(|c| c.key)
+            });
+            match source {
+                Some(color) => self.color_sources.insert(f.key, color),
+                None => self.color_sources.remove(&f.key),
+            };
         }
         self.asked = fill(self.asked.clone(), schema);
         let availability = check(&self.asked, schema, support);
@@ -426,14 +442,39 @@ impl Chart {
         self.respec(availability.applied);
     }
 
-    /// Draws `spec` from now: everything held for the last one is dropped,
-    /// and its view asked for.
+    /// Names `color`, a field whose values are colours, as the colour
+    /// source of `field`: each series or state of `field` takes the colour
+    /// its rows carry there, ahead of a level or the palette. `None`
+    /// names none. A schema's own (`Chart::set_schema`) sets these.
+    pub fn set_color_source(&mut self, field: Key, color: Option<Key>) {
+        let before = self.color_sources.get(&field).copied();
+        match color {
+            Some(color) => self.color_sources.insert(field, color),
+            None => self.color_sources.remove(&field),
+        };
+        if before != color {
+            self.reread();
+        }
+    }
+
+    /// Draws the spec drawn again: what it reads has changed.
+    fn reread(&mut self) {
+        self.redraw(self.applied.clone());
+    }
+
+    /// Draws `spec` from now, unless it is the one drawn.
     fn respec(&mut self, spec: ChartSpec) {
         if spec == self.applied && self.unavailable.is_empty() {
             return;
         }
+        self.redraw(spec);
+    }
+
+    /// Draws `spec` from now: everything held for the last one is dropped,
+    /// and its view asked for.
+    fn redraw(&mut self, spec: ChartSpec) {
         self.applied = spec;
-        self.raw = self.applied.raw_fields();
+        self.raw = self.read_fields();
         (self.time.default, self.time.window) = (self.applied.window(), self.applied.window());
         let history = self.timeline.history.take().map(|h| h.restarted());
         self.timeline = timeline::Timeline {
@@ -590,6 +631,77 @@ impl Chart {
         }
     }
 
+    /// The field whose values are the chart's series (or a timeline's
+    /// states), and its colour source, where it names one.
+    fn color_source(&self) -> Option<(Key, Key)> {
+        let field = match &self.applied {
+            ChartSpec::StateTimeline(st) => Some(st.state),
+            spec => spec.series(),
+        }?;
+        Some((field, *self.color_sources.get(&field)?))
+    }
+
+    /// The base fields a raw chart reads from each row: the spec's, and
+    /// the colour source of its series or states last.
+    fn read_fields(&self) -> Option<Vec<Key>> {
+        let mut fields = self.applied.raw_fields()?;
+        fields.extend(self.color_source().map(|(_, color)| color));
+        Some(fields)
+    }
+
+    /// Where a column's group path holds its colour source's value, the
+    /// level after its series: a host hands those values over with
+    /// [`Chart::set_colors`], and the column's label is its series, the
+    /// level before.
+    pub fn color_level(&self) -> Option<usize> {
+        self.raw.is_none().then_some(())?;
+        let (field, _) = self.color_source()?;
+        let levels = &self.requested.as_ref()?.grouping.as_ref()?.col_levels;
+        let fields = levels.iter().filter(|l| !matches!(l, Level::Values));
+        let at = fields.into_iter().position(|l| is_level_of(l, field))?;
+        Some(at + 1)
+    }
+
+    /// The values of the colour source at Positions `start..` on the
+    /// columns, for each column's series: each a colour where it reads as
+    /// one (`#rrggbb`).
+    pub fn set_colors(&mut self, start: Position, colors: &[Value]) {
+        for (i, color) in colors.iter().enumerate() {
+            let label = self.cols.labels.get(start as usize + i).cloned().flatten();
+            if let (Some(label), Value::Text(text)) = (label, color)
+                && let Some(color) = Color::parse(text)
+            {
+                self.palette.source(timeline::identity(&label), color);
+            }
+        }
+    }
+
+    /// Learns the colours a raw chart's rows carry: each row's series (or
+    /// state) and its colour source's value, the last field read.
+    fn learn_colors(&mut self) {
+        let (Some(fields), Some(_)) = (&self.raw, self.color_source()) else {
+            return;
+        };
+        let w = fields.len();
+        let at = match &self.applied {
+            ChartSpec::StateTimeline(_) => 1,
+            ChartSpec::TimeSeries(ts) => 1 + ts.y.iter().filter(|y| y.value.field.is_some()).count(),
+            _ => return,
+        };
+        let learned: Vec<(String, Color)> = (self.values.chunks(w))
+            .filter_map(|row| {
+                let value = row.get(at)?.as_ref()?;
+                let Some(Some(Value::Text(text))) = row.get(w - 1) else {
+                    return None;
+                };
+                Some((timeline::identity(value), Color::parse(text)?))
+            })
+            .collect();
+        for (label, color) in learned {
+            self.palette.source(label, color);
+        }
+    }
+
     /// In a raw time series, the base fields each row's values are read
     /// from, in order: the columns of [`Chart::set_values`] and
     /// [`Chart::missing_values`] are these, not the source's columns, which
@@ -694,6 +806,7 @@ impl Chart {
         if self.probing() {
             self.probed();
         }
+        self.learn_colors();
         self.record();
     }
 
@@ -1286,6 +1399,11 @@ const EMPTY: Rect = Rect {
     width: 0.0,
     height: 0.0,
 };
+
+/// Whether `level` groups by `field`.
+fn is_level_of(level: &Level, field: Key) -> bool {
+    matches!(level, Level::Field { field: f, .. } if *f == field)
+}
 
 /// A value as a number to plot; `None` for one that is not a number.
 fn number(value: &Value) -> Option<f64> {

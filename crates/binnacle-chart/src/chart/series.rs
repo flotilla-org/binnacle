@@ -361,7 +361,7 @@ impl Chart {
                     let Some(x) = cell(0).as_ref().and_then(|v| self.time_of(v)) else {
                         continue;
                     };
-                    let label = ts.series.map(|_| cell(w - 1).unwrap_or(Value::Null));
+                    let label = (ts.series).map(|_| cell(1 + measures.len()).unwrap_or(Value::Null));
                     for &(m, yi, value) in &measures {
                         let text = label.as_ref().map(|l| self.stable(l, ts.series));
                         let series = made_key((text.as_deref(), m));
