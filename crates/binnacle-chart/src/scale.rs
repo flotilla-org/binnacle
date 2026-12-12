@@ -15,7 +15,7 @@ pub(crate) struct Scale {
 const LIMIT: f64 = 1e300;
 
 /// The round step at least `raw`.
-fn nice(raw: f64) -> f64 {
+pub(crate) fn nice(raw: f64) -> f64 {
     let magnitude = 10f64.powf(raw.log10().floor());
     let n = raw / magnitude;
     let m = if n <= 1.0 {
@@ -51,6 +51,23 @@ impl Scale {
         let hi = (hi / step).ceil() * step;
         let n = ((hi - lo) / step).round() as usize;
         let ticks = (0..=n).map(|i| lo + i as f64 * step).collect();
+        Scale {
+            lo,
+            hi,
+            step,
+            ticks,
+        }
+    }
+
+    /// A scale from `lo` to `hi`, zero only if between, in about
+    /// `intervals` round steps; its ticks may start before `lo`.
+    pub fn span(lo: f64, hi: f64, intervals: usize) -> Scale {
+        let (lo, hi) = (lo.clamp(-LIMIT, LIMIT), hi.clamp(-LIMIT, LIMIT));
+        let hi = if hi > lo { hi } else { lo + 1.0 };
+        let step = nice((hi - lo) / intervals.max(1) as f64);
+        let first = (lo / step).floor() * step;
+        let n = ((hi - first) / step).ceil() as usize;
+        let ticks = (0..=n).map(|i| first + i as f64 * step).collect();
         Scale {
             lo,
             hi,
