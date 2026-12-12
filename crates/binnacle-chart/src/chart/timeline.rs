@@ -459,22 +459,33 @@ impl Chart {
         };
         if !bucketed {
             // Each edge at the column edge nearest it, so neighbours never
-            // share a column; a run narrower than one still gets one.
+            // share a column; a run narrower than one still gets one, which
+            // the runs before give up: the later run, nearer now, is shown.
             let edge = |t: f64| ((t - from) / per).round().clamp(0.0, columns as f64) as usize;
-            return (runs.into_iter())
-                .map(|r| {
-                    let first = edge(r.start as f64).min(columns.saturating_sub(1));
-                    let last = edge(r.end.unwrap_or(now) as f64).max(first + 1) - 1;
-                    Stretch {
-                        first,
-                        last,
-                        start: r.start,
-                        end: r.end,
-                        state: Some(r.state),
-                        changes: 0,
+            let mut out: Vec<Stretch> = Vec::with_capacity(runs.len());
+            for r in runs {
+                let first = edge(r.start as f64).min(columns.saturating_sub(1));
+                let last = edge(r.end.unwrap_or(now) as f64).max(first + 1) - 1;
+                while let Some(before) = out.last_mut()
+                    && before.last >= first
+                {
+                    match before.first < first {
+                        true => before.last = first - 1,
+                        false => {
+                            out.pop();
+                        }
                     }
-                })
-                .collect();
+                }
+                out.push(Stretch {
+                    first,
+                    last,
+                    start: r.start,
+                    end: r.end,
+                    state: Some(r.state),
+                    changes: 0,
+                });
+            }
+            return out;
         }
         // Each column's runs and its last one.
         let mut overlaps = vec![0u32; columns];
