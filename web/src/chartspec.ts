@@ -25,7 +25,7 @@ export interface ChartOptions {
   colors?: Record<string, ChartColor>;
 }
 
-/** The time shown by default: the last ISO 8601 duration up to now, or a fixed range in milliseconds since the epoch. Left out, all rows. */
+/** The time shown by default: the last ISO 8601 duration up to now, or a fixed range in milliseconds since the epoch, `to` after `from` (the Rust reader refuses one that runs backwards). Left out, all rows. */
 export type ChartWindow = { last: string } | { from: number; to: number };
 
 interface ChartBase<Id> {

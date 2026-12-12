@@ -138,7 +138,8 @@ impl<RowId: Clone + PartialEq, ColId: Clone + PartialEq> Layout<RowId, ColId> {
     /// IDs come back, and so do unknown IDs in an order axis that still
     /// starts with the known ones `before` listed. An order axis unset now
     /// (sorted, say, or its move refused) comes back as `before` set it.
-    /// Charts unset now come back as `before` had them.
+    /// Charts unset now come back as `before` had them: a host that means
+    /// to save none sets `Some(vec![])`.
     pub fn keeping(mut self, before: &Self, ids: &impl IdMap<RowId, ColId>) -> Self {
         let row = |id: &RowId| ids.row_key(id).is_some();
         let col = |id: &ColId| ids.col_key(id).is_some();

@@ -494,3 +494,11 @@ fn a_layout_read_from_a_grid_keeps_the_charts_it_was_restored_with() {
     };
     assert_eq!(own.keeping(&restored, &ids()).charts, Some(vec![]));
 }
+
+#[test]
+fn a_colour_entry_of_no_shape_says_what_a_colour_is() {
+    let err = ChartSpec::<String>::from_json(br#"{"type":"bar","options":{"colors":{"a":-1}}}"#)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("a palette index from 0 to 5"), "{err}");
+}

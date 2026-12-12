@@ -101,7 +101,8 @@ fn a_step_writes_in_its_largest_whole_unit() {
     let iso = |s: &str| Step::parse(s).unwrap().iso();
     assert_eq!(iso("PT6H"), "PT6H");
     assert_eq!(iso("PT1H30M"), "PT90M");
-    assert_eq!(iso("PT0.25S"), "PT0.250S");
+    assert_eq!(iso("PT0.25S"), "PT0.25S");
+    assert_eq!(iso("PT1.005S"), "PT1.005S");
     assert_eq!(iso("P1Y"), "P12M");
     assert_eq!(iso("P2W"), "P2W");
 }

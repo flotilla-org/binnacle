@@ -272,10 +272,11 @@ pub enum Window {
     Range { from: i64, to: i64 },
 }
 
+// A window as written, before its range is checked; schemars reads it
+// for `Window`'s schema, so its doc is the schema's description.
 /// The time a chart shows by default: the last ISO 8601 duration up to
 /// now (`{"last": "PT6H"}`), or a fixed range in milliseconds since the
 /// Unix epoch (`{"from", "to"}`, `to` after `from`). Left out, all rows.
-// A window as written, before its range is checked.
 #[derive(Deserialize, JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 #[schemars(rename = "Window")]
@@ -440,7 +441,10 @@ struct Pair {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(
+    untagged,
+    expecting = "a colour: `#rrggbb`, `{\"light\", \"dark\"}`, a level's name or a palette index from 0 to 5"
+)]
 enum Choice {
     Text(String),
     Index(u64),
