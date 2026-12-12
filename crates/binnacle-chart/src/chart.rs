@@ -456,7 +456,8 @@ impl Chart {
     /// sends them again ([`Chart::missing_values`]). The columns are few and
     /// read whole: their Window takes Keys only from Position 0, as
     /// [`Chart::begin_frame`] asks, and any other answer is dropped, so the
-    /// next frame asks again.
+    /// next frame asks again. A time series's window of time is
+    /// [`Chart::set_time_window`].
     pub fn set_window(&mut self, axis: Axis, start: Position, keys: &[Key]) {
         self.values.clear();
         match axis {

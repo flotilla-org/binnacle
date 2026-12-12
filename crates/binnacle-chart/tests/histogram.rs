@@ -110,3 +110,45 @@ fn series_split_each_bin_side_by_side_and_the_tooltip_names_the_bin() {
     s.act(Action::TypeText("+".into()));
     assert!(s.take_effects().is_empty());
 }
+
+#[test]
+fn degenerate_bins_and_values_still_bin_every_row_in_the_plot() {
+    let one_value = vec![(5.0, "a"), (5.0, "a"), (5.0, "a")];
+    let spread = vec![(1.0, "a"), (12.0, "a"), (30.0, "a")];
+    let cases = [
+        // One value: no range to divide, so bins one wide.
+        (Bins::Count(10), one_value.clone()),
+        (Bins::Count(0), spread.clone()),
+        // A width no bin can have bins as the default count does.
+        (Bins::Width(0.0), spread.clone()),
+        (Bins::Width(-2.0), spread.clone()),
+        (Bins::Width(f64::NAN), spread.clone()),
+        (Bins::Width(f64::INFINITY), spread.clone()),
+        (Bins::Count(10), Vec::new()),
+    ];
+    for (bins, rows) in cases {
+        let total = rows.len() as f64;
+        let mut s = scenario(HistogramSpec::new(SIZE).bins(bins), rows);
+        let f = settled(&mut s);
+        let counted: f64 = heights(&f).iter().flatten().sum();
+        assert_eq!(counted, total, "{bins:?}");
+        assert!(f.bars.len() <= 12, "{bins:?}: {} bins", f.bars.len());
+        let p = f.plot;
+        for b in &f.bars {
+            let r = b.rect;
+            assert!(r.x.is_finite() && r.y.is_finite(), "{bins:?}: {r:?}");
+            assert!(r.x >= p.x - 0.01 && r.x + r.width <= p.x + p.width + 0.01);
+        }
+    }
+    let mut s = scenario(HistogramSpec::new(SIZE).bins(Bins::Width(0.0)), spread);
+    settled(&mut s);
+    let last = (s.effects.iter()).rev().find_map(|e| match e {
+        ChartEffect::ViewRequested(v) => v.grouping.clone(),
+        _ => None,
+    });
+    // Width(0) bins as Count(10) does: 2.9 over 1 to 30 rounds to 5.
+    assert_eq!(
+        last.map(|g| g.row_levels),
+        Some(vec![Level::bucketed(SIZE, Bucket::width(5.0, None))])
+    );
+}

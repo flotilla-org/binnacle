@@ -26,6 +26,8 @@ pub(super) struct MarkFocus {
 impl Chart {
     /// The window the host sets, as the chart's default (`None` shows every
     /// row): the chart shows it at once, live or not, and emits nothing.
+    /// This is the spec's host `set_window`; [`Chart::set_window`] is taken
+    /// by the Windows of Keys a host fills.
     pub fn set_time_window(&mut self, window: Option<TimeWindow>) {
         self.time.default = window;
         self.time.window = window;
@@ -120,7 +122,8 @@ impl Chart {
         let Some(g) = self.geometry.as_ref() else {
             return;
         };
-        if self.shown_range().is_none() || (x1 - x0).abs() * self.surface.dots_x < 1.0 {
+        let wide = (x1 - x0).abs() * self.surface.dots_x;
+        if self.shown_range().is_none() || !wide.is_finite() || wide < 1.0 {
             return;
         }
         let (Some(a), Some(b)) = (Self::x_of(g, x0), Self::x_of(g, x1)) else {
@@ -460,8 +463,9 @@ impl Chart {
         });
     }
 
-    /// `+`, `-` and `0` on a time series: zoom in or out about the middle
-    /// (or the focused mark), or return live.
+    /// `+` (or `=`, unshifted on most keyboards), `-` and `0` on a time
+    /// series: zoom in or out about the middle (or the focused mark), or
+    /// return live.
     pub(super) fn time_key(&mut self, text: &str) -> bool {
         if !matches!(self.spec, ChartSpec::TimeSeries(_)) {
             return false;

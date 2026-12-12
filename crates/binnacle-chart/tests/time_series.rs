@@ -273,6 +273,10 @@ fn the_pointer_zooms_pans_and_drags_to_a_span() {
     assert_eq!(shown(&f), (at(10, 4), at(10, 12)));
     assert!(f.shown.unwrap().paused);
     assert_eq!(values(&f), [Some(5.0), Some(3.0)]);
+    // A pointer at no number changes nothing.
+    s.chart.zoom_to(f32::NAN, px(at(10, 8)));
+    s.chart.zoom_to(px(at(10, 8)), f32::INFINITY);
+    assert_eq!(shown(&settled(&mut s)), (at(10, 4), at(10, 12)));
 }
 
 #[test]

@@ -365,10 +365,25 @@ impl From<TimeSeriesSpec> for ChartSpec {
 /// How a histogram bins its numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bins {
-    /// Bins `width` wide, from zero.
+    /// Bins `width` wide, from zero. A width that is not a positive,
+    /// finite number bins as [`Bins::DEFAULT`] does.
     Width(f64),
-    /// About `n` bins over the values' range, of a round width.
+    /// About `n` bins over the values' range, of a round width (`0` reads
+    /// as one bin).
     Count(u32),
+}
+
+impl Bins {
+    /// The bins a histogram takes when it names none, or none it can use.
+    pub const DEFAULT: Bins = Bins::Count(10);
+
+    /// These bins, or [`Bins::DEFAULT`] for a width no bin can have.
+    pub fn usable(self) -> Bins {
+        match self {
+            Bins::Width(w) if !(w > 0.0 && w.is_finite()) => Bins::DEFAULT,
+            bins => bins,
+        }
+    }
 }
 
 /// A `histogram`: how many rows' `value` fall in each bin, a bar per bin
@@ -463,7 +478,7 @@ impl ChartSpec {
                 let mut grouping = Grouping::default();
                 grouping.col_levels = pivot_cols(h.series, 1);
                 grouping.values = vec![AggregateValue::count()];
-                if let Bins::Width(width) = h.bins {
+                if let Bins::Width(width) = h.bins.usable() {
                     grouping.row_levels =
                         vec![Level::bucketed(h.value, Bucket::width(width, None))];
                 }

@@ -163,7 +163,7 @@ impl Chart {
     /// values' range once read.
     pub(super) fn bin_width(&self) -> Option<f64> {
         match &self.spec {
-            ChartSpec::Histogram(h) => match h.bins {
+            ChartSpec::Histogram(h) => match h.bins.usable() {
                 Bins::Width(w) => Some(w),
                 Bins::Count(_) => self.bins,
             },
@@ -202,7 +202,9 @@ impl Chart {
         let ChartSpec::Histogram(h) = &self.spec else {
             return;
         };
-        let Bins::Count(n) = h.bins else { return };
+        let Bins::Count(n) = h.bins.usable() else {
+            return;
+        };
         let (Some(lo), Some(hi)) = (
             self.values
                 .first()
