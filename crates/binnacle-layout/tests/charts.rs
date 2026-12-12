@@ -326,6 +326,12 @@ fn a_partial_spec_takes_its_required_channels_from_the_best_suggestion_of_its_ty
         panic!("{st:?}")
     };
     assert_eq!((st.row, st.state, st.time, st.end), (ID, STAGE, None, None));
+    // Only from a suggestion that agrees with what the spec names: none
+    // has the stages as its entities.
+    assert_eq!(
+        open(r#"{"type":"state-timeline","row":{"field":"stage"}}"#),
+        Err(vec![unresolved("state", None)])
+    );
     // A time series's measures too, where it names none.
     let ts = open(r#"{"type":"time-series"}"#).unwrap();
     let KeySpec::TimeSeries(ts) = &ts else {
