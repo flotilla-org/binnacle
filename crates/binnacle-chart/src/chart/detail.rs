@@ -346,6 +346,7 @@ impl Chart {
                     key: h.line,
                     title: h.title.clone(),
                     label: h.label.clone(),
+                    measure: h.measure,
                     data: Vec::new(),
                 });
                 let x = start as f64;
@@ -480,8 +481,8 @@ impl Chart {
     }
 
     /// A pixel-wide bucket's figures for its tooltip, named.
-    pub(super) fn figure_texts(&self, f: &Figures) -> Vec<(String, String)> {
-        let text = |v: Option<f64>| self.value_text(Some(&v.map_or(Value::Null, Value::Number)));
+    pub(super) fn figure_texts(&self, f: &Figures, m: usize) -> Vec<(String, String)> {
+        let text = |v: Option<f64>| self.value_text(Some(&v.map_or(Value::Null, Value::Number)), m);
         vec![
             ("rows".to_owned(), f.count.to_string()),
             ("first".to_owned(), text(f.first)),

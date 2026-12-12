@@ -66,6 +66,8 @@ pub(super) struct Line {
     pub title: String,
     /// Its series field's value, for a drill-down.
     pub label: Option<Value>,
+    /// Which of the spec's values it shows.
+    pub measure: usize,
     pub data: Vec<Datum>,
 }
 
@@ -345,10 +347,12 @@ impl Chart {
             (ChartSpec::TimeSeries(ts), Some(fields)) => {
                 let w = fields.len();
                 let mut by: HashMap<Key, Line> = HashMap::new();
-                let measures: Vec<(usize, &AggregateValue)> = (ts.y.iter())
-                    .filter(|y| y.value.field.is_some())
-                    .map(|y| &y.value)
+                // Each measure with a field: its cell among the row's, and
+                // its place among the spec's values.
+                let measures: Vec<(usize, usize, &AggregateValue)> = (ts.y.iter().enumerate())
+                    .filter(|(_, y)| y.value.field.is_some())
                     .enumerate()
+                    .map(|(m, (yi, y))| (m, yi, &y.value))
                     .collect();
                 let several = measures.len() > 1;
                 for (r, &key) in self.read.keys.iter().enumerate() {
@@ -357,7 +361,7 @@ impl Chart {
                         continue;
                     };
                     let label = ts.series.map(|_| cell(w - 1).unwrap_or(Value::Null));
-                    for &(m, value) in &measures {
+                    for &(m, yi, value) in &measures {
                         let text = label.as_ref().map(|l| self.stable(l, ts.series));
                         let series = made_key((text.as_deref(), m));
                         let line = by.entry(series).or_insert_with(|| Line {
@@ -368,6 +372,7 @@ impl Chart {
                                 (None, _) => self.field_title(value.field),
                             },
                             label: label.clone(),
+                            measure: yi,
                             data: Vec::new(),
                         });
                         line.data.push(Datum {
@@ -478,6 +483,7 @@ impl Chart {
                         _ => self.legend_text(c),
                     },
                     label: self.cols.labels.get(c).cloned().flatten(),
+                    measure: c % values.len().max(1),
                     data,
                 }
             })
@@ -566,18 +572,21 @@ impl Chart {
         })
     }
 
-    /// Each line's stacked bases and tops by datum, where the spec stacks:
-    /// a datum sits on the ones before it at the same x.
+    /// Each line's stacked bases and tops by datum, in its value axis's
+    /// unit, where the spec stacks: a datum sits on the ones before it at
+    /// the same x on the same axis.
     fn stacked(&self, lines: &[Line]) -> Vec<Vec<(f64, Option<f64>)>> {
         let stack = matches!(&self.spec, ChartSpec::TimeSeries(ts) if ts.stack)
             && self.pixel_width().is_none();
-        let mut totals: HashMap<u64, f64> = HashMap::new();
+        let axes = self.value_axes();
+        let mut totals: HashMap<(usize, u64), f64> = HashMap::new();
         (lines.iter())
             .map(|line| {
+                let (axis, factor) = axes.of(line.measure);
                 (line.data.iter())
-                    .map(|d| match (d.y(), stack) {
+                    .map(|d| match (d.y().map(|y| y * factor), stack) {
                         (Some(y), true) => {
-                            let base = totals.entry(d.x.to_bits()).or_insert(0.0);
+                            let base = totals.entry((axis, d.x.to_bits())).or_insert(0.0);
                             let b = *base;
                             *base += y;
                             (b, Some(b + y))
@@ -605,18 +614,58 @@ impl Chart {
         let stacked = self.stacked(&lines);
         let closed = self.closed_domain();
         let within = |d: &Datum| domain.is_some_and(|(lo, hi)| shows(d, lo, hi, closed));
-        let tops: Vec<f64> = (lines.iter().zip(&stacked))
-            .flat_map(|(l, s)| l.data.iter().zip(s))
-            .filter(|(d, _)| within(d))
-            .flat_map(|(d, &(_, top))| match d.figures {
-                Some(f) => vec![f.low, f.high],
-                None => vec![top],
-            })
-            .flatten()
-            .collect();
+        let axes = self.value_axes();
+        let tops = |axis: usize| -> Vec<f64> {
+            (lines.iter().zip(&stacked))
+                .filter(|(l, _)| axes.of(l.measure).0 == axis)
+                .flat_map(|(l, s)| {
+                    let factor = axes.of(l.measure).1;
+                    (l.data.iter().zip(s)).filter(|(d, _)| within(d)).flat_map(
+                        move |(d, &(_, top))| match d.figures {
+                            Some(f) => vec![f.low.map(|v| v * factor), f.high.map(|v| v * factor)],
+                            None => vec![top],
+                        },
+                    )
+                })
+                .flatten()
+                .collect()
+        };
         let intervals = (height / (2.0 * lh)).floor().max(1.0) as usize;
-        let scale = Scale::new(tops.into_iter(), intervals);
-        let labels = self.tick_labels(&scale);
+        // Lines and points of measures that neither sum nor count span
+        // their values; anything filled or stacked starts at zero.
+        let filled = match &self.spec {
+            ChartSpec::TimeSeries(ts) => {
+                ts.stack || ts.style != SeriesStyle::Line && ts.style != SeriesStyle::Points
+            }
+            _ => true,
+        };
+        let scale_for = |axis: usize| {
+            let values = tops(axis);
+            match filled || axes.zero[axis] {
+                true => Scale::new(values.into_iter(), intervals),
+                false => {
+                    let (lo, hi) = (values.iter())
+                        .filter(|v| v.is_finite())
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+                            (lo.min(v), hi.max(v))
+                        });
+                    match lo <= hi {
+                        true => Scale::span(lo, hi, intervals),
+                        false => Scale::new(std::iter::empty(), intervals),
+                    }
+                }
+            }
+        };
+        let scale = scale_for(0);
+        let labels = self.tick_labels(&scale, axes.units[0].clone());
+        let right_axis = (axes.units.len() > 1).then(|| {
+            let scale = scale_for(1);
+            (scale, axes.units[1].clone())
+        });
+        let right_axis = right_axis.map(|(scale, unit)| {
+            let labels = self.tick_labels(&scale, unit);
+            (scale, labels)
+        });
         let widest = labels.iter().map(|(_, w)| *w).fold(0.0, f32::max);
         let (gx, gy) = match self.measurer.cells() {
             true => (1.0, 1.0),
@@ -627,7 +676,11 @@ impl Chart {
             left = left.max(self.lod.left);
             self.lod.left = left;
         }
-        let right = (s.width * s.dots_x).floor() / s.dots_x;
+        let mut right = (s.width * s.dots_x).floor() / s.dots_x;
+        if let Some((_, labels)) = &right_axis {
+            let widest = labels.iter().map(|(_, w)| *w).fold(0.0, f32::max);
+            right = ((right - widest - cw).max(0.0) * gx).floor() / gx;
+        }
         let (top, bottom) = ((top * gy).ceil() / gy, ((top + height) * gy).floor() / gy);
         if right <= left || bottom <= top {
             self.geometry = None;
@@ -649,7 +702,29 @@ impl Chart {
             scrollbar: None,
             domain,
             x_ticks,
+            right: right_axis,
         });
+    }
+
+    /// The spacing a raw time series's time field declares between rows:
+    /// `Some(None)` for an irregular field, which never breaks on spacing,
+    /// `Some(Some(ms))` for an `interval` (a calendar step at its shortest:
+    /// a day, a week, 28 days a month), `None` where it declares neither.
+    fn declared_spacing(&self) -> Option<Option<f64>> {
+        let ChartSpec::TimeSeries(ts) = &self.spec else {
+            return None;
+        };
+        let facts = &self.fields.get(&ts.x)?.facts;
+        if facts.irregular {
+            return Some(None);
+        }
+        const DAY: f64 = 86_400_000.0;
+        Some(Some(match facts.interval? {
+            Step::Millis(ms) => ms as f64,
+            Step::Days(n) => n as f64 * DAY,
+            Step::Weeks(n) => n as f64 * 7.0 * DAY,
+            Step::Months(n) => n as f64 * 28.0 * DAY,
+        }))
     }
 
     /// The ticks along x that fit `width`, each a value and its label with
@@ -818,7 +893,9 @@ impl Chart {
         let snap_y = |v: f32| (v * s.dots_y).round() / s.dots_y;
         let (plot, scale) = (g.plot, &g.scale);
         let bottom = plot.y + plot.height;
-        let at = |v: f64| snap_y(scale.at(v, plot.y, bottom));
+        let axes = self.value_axes();
+        let at_on = |axis: usize, v: f64| snap_y(g.scale_of(axis).at(v, plot.y, bottom));
+        let at = |v: f64| at_on(0, v);
         let (style, stack) = match &self.spec {
             ChartSpec::TimeSeries(ts) => (ts.style, ts.stack),
             _ => (SeriesStyle::Bars, false),
@@ -838,12 +915,16 @@ impl Chart {
         let column = |x: f64| ((x - lo) * columns / (hi - lo).max(f64::MIN_POSITIVE)).floor();
         let pixel = self.pixel_width().map(|w| w as f64);
         let closed = self.closed_domain();
+        let declared = self.declared_spacing();
         for (i, (line, bases)) in lines.iter().zip(&stacked).enumerate() {
             let paint = self.paint(line.key);
+            let (axis, factor) = axes.of(line.measure);
+            let at = |v: f64| at_on(axis, v);
             let start = marks.points.len();
-            let spacing = match pixel {
-                Some(w) => mean_spacing(&line.data, w),
-                None => median_spacing(&line.data),
+            let spacing = match (pixel, declared) {
+                (Some(w), _) => mean_spacing(&line.data, w),
+                (None, Some(declared)) => declared,
+                (None, None) => median_spacing(&line.data),
             };
             let mut gap = false;
             let mut last: Option<f64> = None;
@@ -911,7 +992,7 @@ impl Chart {
                     _ => false,
                 };
                 let extent = d.figures.map(|f| {
-                    let y = |v: Option<f64>| v.map_or(at(top), at);
+                    let y = |v: Option<f64>| v.map_or(at(top), |v| at(v * factor));
                     Extent {
                         first: y(f.first),
                         low: y(f.low),
@@ -952,6 +1033,19 @@ impl Chart {
                 text,
                 style: TextStyle::Tick,
             });
+        }
+        // The second unit's ticks, left-aligned after the plot.
+        if let Some((right, labels)) = &g.right {
+            for (t, (text, width)) in right.ticks.iter().zip(labels.iter().cloned()) {
+                let y = (at_on(1, *t) - lh / 2.0).clamp(0.0, (bottom - lh).max(0.0));
+                marks.texts.push(TextPlacement {
+                    x: plot.x + plot.width + cw,
+                    y,
+                    width,
+                    text,
+                    style: TextStyle::Tick,
+                });
+            }
         }
         let (lo_x, span_x) = (lo, (hi - lo).max(f64::MIN_POSITIVE));
         for (x, text, width) in g.x_ticks.iter().cloned() {

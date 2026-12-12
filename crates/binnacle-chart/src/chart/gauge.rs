@@ -122,6 +122,7 @@ impl Chart {
             legend: false,
             vertical,
             scrollbar,
+            right: None,
             domain: None,
             x_ticks: Vec::new(),
         })
@@ -146,7 +147,11 @@ impl Chart {
     fn figure(&self, row: usize, col: usize) -> (String, Option<f64>, bool) {
         let value: Option<Value> = self.held(row, col).cloned();
         let plotted = value.as_ref().and_then(number);
-        (self.value_text(value.as_ref()), plotted, value.is_none())
+        (
+            self.value_text(value.as_ref(), self.measure_of(col)),
+            plotted,
+            value.is_none(),
+        )
     }
 
     /// A stat: its value centred, its title under it.
@@ -243,7 +248,8 @@ impl Chart {
                     pending,
                 } = line;
                 let (key, col) = (mark.key, mark.series);
-                let paint = self.paint(col);
+                let c = self.cols.keys.iter().position(|&k| k == col).unwrap_or(0);
+                let paint = self.level_paint(c, col, plotted);
                 if x1 > x0 {
                     let track = Rect {
                         x: x0,
@@ -312,7 +318,7 @@ impl Chart {
                 let centre = (left + slot / 2.0, top + ry);
                 let (value, plotted, pending) = self.figure(row, c);
                 let label = self.gauge_label(row, c);
-                let paint = self.paint(col);
+                let paint = self.level_paint(c, col, plotted);
                 let mark = MarkId { key, series: col };
                 marks.arcs.push(ArcMark {
                     centre,

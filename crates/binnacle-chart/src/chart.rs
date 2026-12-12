@@ -14,10 +14,13 @@ use binnacle_core::{
     AggregateValue, Axis, AxisConfig, AxisState, ChangeNotice, Condition, DrillDown, Generation,
     Key, Position, Rect, Value as Listed, ViewSpec,
 };
+use binnacle_format::facts::FieldFacts;
+use binnacle_format::units::unit_factor;
 use binnacle_format::{
     FixedOffset, FormatContext, FormatOptions, Role, Timestamp, Value, Zone, format_stable,
 };
 
+use crate::infer::{ChartSchema, GroupingSupport, Missing, assign_axes, check, fill, measure_unit};
 use crate::scale::Scale;
 use crate::snapshot::{
     ArcMark, BarMark, ChartDamage, ChartSnapshot, ChartSummary, LegendEntry, LineMark, MarkFlags,
@@ -82,13 +85,16 @@ impl ChartRequests {
     }
 }
 
-/// How a field's values are titled and written.
+/// How a field's values are titled and written, and what its schema says
+/// about its data.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChartField {
     pub title: String,
+    /// A UCUM code.
     pub unit: Option<String>,
     pub role: Role,
     pub options: FormatOptions,
+    pub facts: FieldFacts,
 }
 
 impl ChartField {
@@ -191,6 +197,37 @@ struct Geometry {
     /// label and the label's width.
     domain: Option<(f64, f64)>,
     x_ticks: Vec<(f64, String, f32)>,
+    /// A second value axis, right of the plot, for a second unit: its
+    /// scale and its ticks' labels and widths.
+    right: Option<(Scale, Vec<(String, f32)>)>,
+}
+
+impl Geometry {
+    /// Value axis `axis`'s scale: the right one's for 1, where there is one.
+    fn scale_of(&self, axis: usize) -> &Scale {
+        match (axis, &self.right) {
+            (1, Some((scale, _))) => scale,
+            _ => &self.scale,
+        }
+    }
+}
+
+/// The value axes: each of the spec's values' axis (0 left, 1 right) and
+/// the factor to that axis's unit, each axis's unit, and whether it starts
+/// at zero.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ValueAxes {
+    pub of: Vec<(usize, f64)>,
+    pub units: Vec<Option<String>>,
+    pub zero: Vec<bool>,
+}
+
+impl ValueAxes {
+    /// Value `m`'s axis and factor; the first axis, unconverted, for one
+    /// past the spec's.
+    pub fn of(&self, m: usize) -> (usize, f64) {
+        self.of.get(m).copied().unwrap_or((0, 1.0))
+    }
 }
 
 /// One frame's marks and texts, as the chart's type lays them out.
@@ -221,7 +258,14 @@ struct Read {
 /// values of the cells where they meet ([`Chart::set_values`]) before
 /// taking a [`ChartSnapshot`]. Holds nothing proportional to the rows.
 pub struct Chart {
+    /// The spec drawn: the one asked for, filled, less what the source
+    /// cannot give ([`Chart::set_schema`]).
     spec: ChartSpec,
+    /// The spec asked for, its missing channels filled once a schema came:
+    /// what a host saves.
+    asked: ChartSpec,
+    unavailable: Vec<Missing>,
+    not_applied: Vec<Missing>,
     fields: HashMap<Key, ChartField>,
     bands: AxisState,
     /// The labels of the bands in the Window, parallel to it.
@@ -291,7 +335,10 @@ impl Chart {
         let effects = VecDeque::new();
         let config = AxisConfig::new(0, 1.0).min_size(1.0 / 1024.0);
         let mut chart = Chart {
+            asked: spec.clone(),
             spec,
+            unavailable: Vec::new(),
+            not_applied: Vec::new(),
             fields: HashMap::new(),
             bands: AxisState::new(config),
             labels: Vec::new(),
@@ -341,8 +388,61 @@ impl Chart {
         chart
     }
 
+    /// The spec asked for, with the channels it left out filled once a
+    /// schema has come: what a host saves.
     pub fn spec(&self) -> &ChartSpec {
-        &self.spec
+        &self.asked
+    }
+
+    /// The source's schema and Grouping Support, as charts see them: each
+    /// field's title, unit, role and facts, and what the source can
+    /// answer. The spec's missing channels are filled from it
+    /// ([`fill`](crate::fill)); a required channel the source cannot give
+    /// makes the chart unavailable, naming it, and an optional one, or a
+    /// measure in a third unit, is not applied: the chart draws the rest
+    /// ([`check`](crate::check)), asking for its view again.
+    pub fn set_schema(&mut self, schema: &ChartSchema, support: &GroupingSupport) {
+        for f in &schema.fields {
+            self.fields.insert(f.key, f.field.clone());
+        }
+        self.asked = fill(self.asked.clone(), schema);
+        let availability = check(&self.asked, schema, support);
+        self.unavailable = availability.unavailable;
+        self.not_applied = availability.not_applied;
+        self.respec(availability.applied);
+    }
+
+    /// Draws `spec` from now: everything held for the last one is dropped,
+    /// and its view asked for.
+    fn respec(&mut self, spec: ChartSpec) {
+        if spec == self.spec && self.unavailable.is_empty() {
+            return;
+        }
+        self.spec = spec;
+        self.raw = self.spec.raw_fields();
+        if let ChartSpec::TimeSeries(ts) = &self.spec {
+            (self.time.default, self.time.window) = (ts.window, ts.window);
+        }
+        self.time.requested = None;
+        self.read = Read::default();
+        self.values.clear();
+        self.labels.clear();
+        self.cols = Cols::default();
+        self.lod = detail::Lod::default();
+        self.bins = None;
+        self.want_range();
+        self.request_view();
+    }
+
+    /// The channels the chart cannot draw: while any is listed it is
+    /// unavailable and draws nothing.
+    pub fn unavailable(&self) -> &[Missing] {
+        &self.unavailable
+    }
+
+    /// The channels the chart draws without.
+    pub fn not_applied(&self) -> &[Missing] {
+        &self.not_applied
     }
 
     /// How the field `key` is titled and its values written.
@@ -658,6 +758,8 @@ impl Chart {
             tooltip: self.tooltip.as_ref(),
             summary: &self.summary,
             unbound: &self.unbound,
+            unavailable: &self.unavailable,
+            not_applied: &self.not_applied,
         }
     }
 
@@ -696,19 +798,52 @@ impl Chart {
         format_stable(value, unit, role, &options, &self.ctx()).text
     }
 
-    /// The unit the value axis is in: the one value's field's, for an
-    /// aggregate that keeps it.
+    /// The unit the first value axis is in.
     fn value_unit(&self) -> Option<String> {
+        self.value_axes().units[0].clone()
+    }
+
+    /// The unit the spec's `m`th value is in, by the aggregate's table.
+    fn measure_unit(&self, m: usize) -> Option<String> {
         let values = self.spec.values();
-        let [value] = &*values else {
-            return None;
-        };
-        let keeps = matches!(
-            value.aggregate.as_str(),
-            "sum" | "average" | "minimum" | "maximum"
-        );
-        let field = self.fields.get(&value.field?)?;
-        keeps.then(|| field.unit.clone()).flatten()
+        let v = values.get(m)?;
+        measure_unit(v, v.field.and_then(|k| self.fields.get(&k)))
+    }
+
+    /// Which value axis each of the spec's values is drawn on, and how its
+    /// values convert to that axis's unit: compatible units share an axis
+    /// in the first one's unit, and a second unit takes a second axis (a
+    /// third is never drawn: [`check`] leaves it out). An axis starts at
+    /// zero unless every value on it is of a declared measure that neither
+    /// sums nor counts.
+    pub(crate) fn value_axes(&self) -> ValueAxes {
+        let values = self.spec.values();
+        let units: Vec<Option<String>> = (0..values.len()).map(|m| self.measure_unit(m)).collect();
+        let assigned = assign_axes(&units);
+        let mut axes = ValueAxes::default();
+        for (m, v) in values.iter().enumerate() {
+            let a = assigned[m].unwrap_or(0).min(axes.units.len());
+            if a == axes.units.len() {
+                axes.units.push(units[m].clone());
+                axes.zero.push(false);
+            }
+            let factor = match (&units[m], &axes.units[a]) {
+                (Some(from), Some(to)) => unit_factor(from, to).unwrap_or(1.0),
+                _ => 1.0,
+            };
+            let summed = matches!(v.aggregate.as_str(), "count" | "sum");
+            let zero = match v.field.and_then(|k| self.fields.get(&k)) {
+                Some(f) if f.facts.measure() => summed || f.facts.from_zero(),
+                _ => true,
+            };
+            axes.zero[a] |= zero;
+            axes.of.push((a, factor));
+        }
+        if axes.units.is_empty() {
+            axes.units.push(None);
+            axes.zero.push(true);
+        }
+        axes
     }
 
     /// How an aggregate is titled: "Count", or "sum of Load".
@@ -732,6 +867,11 @@ impl Chart {
     fn lay_out_axes(&mut self) {
         if self.spec.continuous() {
             return self.lay_out_continuous();
+        }
+        if matches!(self.spec, ChartSpec::StateTimeline(_)) {
+            // Drawn once state timelines are built (#488).
+            self.geometry = None;
+            return;
         }
         if !matches!(self.spec, ChartSpec::Bar(_)) {
             self.geometry = self.lay_out_whole();
@@ -761,8 +901,28 @@ impl Chart {
             return;
         }
         let intervals = (height / (2.0 * lh)).floor().max(1.0) as usize;
-        let scale = Scale::new(self.numbers(), intervals);
-        let labels = self.tick_labels(&scale);
+        // Bars start at zero, on the axis of their value's unit.
+        let axes = self.value_axes();
+        let width = self.cols.keys.len().max(1);
+        let numbers = |axis: usize| -> Vec<f64> {
+            (self.values.iter().enumerate())
+                .filter_map(|(i, v)| {
+                    let (a, factor) = axes.of(self.measure_of(i % width));
+                    (a == axis).then(|| v.as_ref().and_then(number).map(|n| n * factor))?
+                })
+                .collect()
+        };
+        let (left_numbers, right_numbers) = (numbers(0), numbers(1));
+        let scale = Scale::new(left_numbers.into_iter(), intervals);
+        let labels = self.tick_labels(&scale, axes.units[0].clone());
+        let right_axis = match axes.units.len() > 1 {
+            true => {
+                let scale = Scale::new(right_numbers.into_iter(), intervals);
+                let labels = self.tick_labels(&scale, axes.units[1].clone());
+                Some((scale, labels))
+            }
+            false => None,
+        };
         let widest = labels.iter().map(|(_, w)| *w).fold(0.0, f32::max);
         // The plot's edges sit on dots, and on whole cells for a terminal.
         let (gx, gy) = match self.measurer.cells() {
@@ -770,7 +930,11 @@ impl Chart {
             false => (s.dots_x, s.dots_y),
         };
         let left = ((widest + cw).min(s.width * 0.4) * gx).ceil() / gx;
-        let right = (s.width * s.dots_x).floor() / s.dots_x;
+        let mut right = (s.width * s.dots_x).floor() / s.dots_x;
+        if let Some((_, labels)) = &right_axis {
+            let widest = labels.iter().map(|(_, w)| *w).fold(0.0, f32::max);
+            right = ((right - widest - cw).max(0.0) * gx).floor() / gx;
+        }
         let (top, bottom) = ((top * gy).ceil() / gy, ((top + height) * gy).floor() / gy);
         if right <= left || bottom <= top {
             self.geometry = None;
@@ -808,12 +972,13 @@ impl Chart {
             }),
             domain: None,
             x_ticks: Vec::new(),
+            right: right_axis,
         });
     }
 
-    /// The value axis's tick labels, as Stable Text with their widths.
-    fn tick_labels(&mut self, scale: &Scale) -> Vec<(String, f32)> {
-        let unit = self.value_unit();
+    /// A value axis's tick labels in `unit`, as Stable Text with their
+    /// widths.
+    fn tick_labels(&mut self, scale: &Scale, unit: Option<String>) -> Vec<(String, f32)> {
         let options = FormatOptions {
             decimals: Some(scale.decimals()),
             ..FormatOptions::default()
@@ -857,6 +1022,19 @@ impl Chart {
         Paint::Series(i as u32)
     }
 
+    /// The paint of the mark column `c` (Key `col`) draws with `value`:
+    /// its threshold step's level where its value's field declares
+    /// thresholds and the value reaches one, else its series colour.
+    fn level_paint(&mut self, c: usize, col: Key, value: Option<f64>) -> Paint {
+        let paint = self.paint(col);
+        let level = value.and_then(|v| {
+            let values = self.spec.values();
+            let field = values.get(self.measure_of(c))?.field?;
+            self.fields.get(&field)?.facts.level_at(v)
+        });
+        level.map_or(paint, Paint::Level)
+    }
+
     /// How a mark is flagged: focused, hovered, picked (a Slice; row picks
     /// hold row Keys, never a band's, and show on raw marks only, #486),
     /// pending.
@@ -885,7 +1063,7 @@ impl Chart {
         let Some(g) = self.geometry.clone() else {
             return marks;
         };
-        if !self.unbound.is_empty() {
+        if !self.unbound.is_empty() || !self.unavailable.is_empty() {
             return marks;
         }
         match self.spec {
@@ -895,6 +1073,7 @@ impl Chart {
             }
             ChartSpec::Stat(_) => self.stat_marks(&g, &mut marks),
             ChartSpec::Gauge(_) => self.gauge_marks(&g, &mut marks),
+            ChartSpec::StateTimeline(_) => {}
             _ => self.continuous_marks(&g, &mut marks),
         }
         if self.measurer.cells() {
@@ -915,8 +1094,9 @@ impl Chart {
         let snap_y = |v: f32| (v * s.dots_y).round() / s.dots_y;
         let (plot, scale) = (g.plot, &g.scale);
         let bottom = plot.y + plot.height;
-        let at = |v: f64| snap_y(scale.at(v, plot.y, bottom));
-        let base = at(0.0);
+        let axes = self.value_axes();
+        let at_on = |axis: usize, v: f64| snap_y(g.scale_of(axis).at(v, plot.y, bottom));
+        let at = |v: f64| at_on(0, v);
         let cols = self.cols.keys.clone();
         let window = self.bands.measure().window_start();
         let strip: Vec<_> = self.bands.strip().to_vec();
@@ -936,8 +1116,10 @@ impl Chart {
                 let value = self.values.get(row * cols.len() + c).cloned().flatten();
                 let pending = value.is_none();
                 let plotted = value.as_ref().and_then(number);
-                let top = plotted.map_or(base, at);
-                let paint = self.paint(col);
+                let (axis, factor) = axes.of(self.measure_of(c));
+                let base = at_on(axis, 0.0);
+                let top = plotted.map_or(base, |v| at_on(axis, v * factor));
+                let paint = self.level_paint(c, col, plotted);
                 bars.push(BarMark {
                     rect: Rect {
                         x: x0,
@@ -963,6 +1145,19 @@ impl Chart {
                 text,
                 style: TextStyle::Tick,
             });
+        }
+        // The second unit's ticks, left-aligned after the plot.
+        if let Some((right, labels)) = &g.right {
+            for (t, (text, width)) in right.ticks.iter().zip(labels.iter().cloned()) {
+                let y = (at_on(1, *t) - lh / 2.0).clamp(0.0, (bottom - lh).max(0.0));
+                texts.push(TextPlacement {
+                    x: plot.x + plot.width + cw,
+                    y,
+                    width,
+                    text,
+                    style: TextStyle::Tick,
+                });
+            }
         }
         // Category ticks under their bands, every `stride`th so the widest
         // fits.

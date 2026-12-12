@@ -88,7 +88,7 @@ impl Chart {
     pub(super) fn request_view(&mut self) {
         let bound = bind(self.spec.own_filter(), &self.bindings);
         self.unbound = bound.unbound;
-        if !self.unbound.is_empty() {
+        if !self.unbound.is_empty() || !self.unavailable.is_empty() {
             return;
         }
         let mut spec = self.spec.view_spec();
@@ -460,16 +460,22 @@ impl Chart {
         }
     }
 
-    /// A plotted value as Stable Text in the value axis's unit.
-    pub(super) fn value_text(&self, value: Option<&Value>) -> String {
+    /// The spec's `m`th value as Stable Text in its own unit.
+    pub(super) fn value_text(&self, value: Option<&Value>, m: usize) -> String {
         match value {
             Some(v) => {
-                let unit = self.value_unit();
+                let unit = self.measure_unit(m);
                 let options = FormatOptions::default();
                 format_stable(v, unit.as_deref(), Role::None, &options, &self.ctx()).text
             }
             None => PENDING.to_owned(),
         }
+    }
+
+    /// Which of the spec's values column `col` shows: the values level is
+    /// innermost.
+    pub(super) fn measure_of(&self, col: usize) -> usize {
+        col % self.spec.values().len().max(1)
     }
 
     /// The value held where band row `row` of the Window meets column `col`.
@@ -498,7 +504,7 @@ impl Chart {
             figures: Vec::new(),
             paint,
             title: self.legend_text(col),
-            value: self.value_text(self.held(row, col)),
+            value: self.value_text(self.held(row, col), self.measure_of(col)),
         };
         Some(Tooltip {
             mark,
@@ -521,7 +527,8 @@ impl Chart {
                 values: (self.labels.iter().enumerate())
                     .filter_map(|(r, label)| {
                         label.as_ref()?;
-                        Some((self.band_label(r), self.value_text(self.held(r, c))))
+                        let text = self.value_text(self.held(r, c), self.measure_of(c));
+                        Some((self.band_label(r), text))
                     })
                     .collect(),
             })
