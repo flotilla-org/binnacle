@@ -146,16 +146,11 @@ impl Chart {
         let lines = self.lines();
         let inside = |d: &Datum| d.end >= a && d.x <= b && d.y().is_some();
         if self.raw.is_some() {
-            let mut picks: Vec<Key> = Vec::new();
-            for d in lines
-                .iter()
-                .flat_map(|l| l.data.iter())
-                .filter(|d| inside(d))
-            {
-                if !picks.contains(&d.key) {
-                    picks.push(d.key);
-                }
-            }
+            let mut seen = std::collections::HashSet::new();
+            let picks: Vec<Key> = (lines.iter().flat_map(|l| l.data.iter()))
+                .filter(|d| inside(d) && seen.insert(d.key))
+                .map(|d| d.key)
+                .collect();
             self.picks = picks.clone();
             self.effects.push_back(ChartEffect::PicksChanged(picks));
         } else {
