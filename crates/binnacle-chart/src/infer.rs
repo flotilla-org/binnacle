@@ -143,6 +143,15 @@ impl GroupingSupport {
         }
     }
 
+    /// Whether pixel-wide buckets of `measure` over `time` can be read:
+    /// an `interval` bucket over the time, and every figure M4 needs.
+    pub fn answers_m4(&self, time: Key, measure: Key) -> bool {
+        ["first", "last", "minimum", "maximum"]
+            .iter()
+            .all(|a| self.offers(&AggregateValue::of(measure, *a)))
+            && self.buckets_by(time, "interval")
+    }
+
     pub fn buckets_by(&self, key: Key, bucket: &str) -> bool {
         self.of(key)
             .is_some_and(|s| s.buckets.iter().any(|b| b.name == bucket))
@@ -231,11 +240,7 @@ pub fn suggest(schema: &ChartSchema, support: &GroupingSupport) -> Vec<Suggestio
             spec.series = schema.series_without(time.key).filter(|&s| s != m.key);
             // Dense rows draw as pixel-wide buckets only where the source
             // answers them.
-            let m4 = ["first", "last", "minimum", "maximum"]
-                .iter()
-                .all(|a| support.offers(&AggregateValue::of(m.key, *a)))
-                && support.buckets_by(time.key, "interval");
-            if !m4 {
+            if !support.answers_m4(time.key, m.key) {
                 spec = spec.detail(Detail::Rows);
             }
             let reason = format!(
@@ -272,6 +277,7 @@ pub fn suggest(schema: &ChartSchema, support: &GroupingSupport) -> Vec<Suggestio
             push(BarSpec::new(f.key).into(), Score::Ok, reason);
         }
     }
+    // Stable, so the rules' order holds within a score.
     out.sort_by_key(|s| s.score);
     out
 }
@@ -443,6 +449,14 @@ pub fn check(spec: &ChartSpec, schema: &ChartSchema, support: &GroupingSupport) 
             }
             let ok = ts.series.is_some_and(|s| raw || support.pivots(s));
             optional(&mut ts.series, "series", ok, &mut not_applied);
+            // Auto detail draws rows where the source cannot answer the
+            // pixel-wide buckets it would switch to; pinned, it is kept.
+            let m4 = (ts.y.iter())
+                .filter_map(|y| y.value.field)
+                .all(|m| support.answers_m4(ts.x, m));
+            if raw && ts.detail == Detail::Auto && !m4 {
+                ts.detail = Detail::Rows;
+            }
         }
         ChartSpec::Histogram(h) => {
             need("value", h.value, &mut unavailable);

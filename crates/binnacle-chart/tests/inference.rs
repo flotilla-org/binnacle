@@ -734,3 +734,41 @@ fn a_monthly_interval_counts_its_shortest_month_so_a_long_month_is_no_gap() {
     let mut s = scenario(spec, rows.clone(), &monthly);
     assert_eq!(breaks(&settled(&mut s), &rows), [122 * day]);
 }
+
+#[test]
+fn auto_detail_draws_rows_where_the_source_cannot_answer_pixel_wide_buckets() {
+    let (schema, support) = (convoys(), answered());
+    let detail = |field: Key, detail: Detail| {
+        let spec = TimeSeriesSpec::new(UPDATED)
+            .y(vec![YChannel::field(field)])
+            .detail(detail);
+        match check(&spec.into(), &schema, &support).applied {
+            ChartSpec::TimeSeries(ts) => ts.detail,
+            _ => panic!(),
+        }
+    };
+    assert_eq!(detail(LATENCY, Detail::Auto), Detail::Auto, "M4 answered");
+    assert_eq!(
+        detail(BYTES, Detail::Auto),
+        Detail::Rows,
+        "only sums of bytes"
+    );
+    assert_eq!(
+        detail(BYTES, Detail::Buckets),
+        Detail::Buckets,
+        "a pin is kept"
+    );
+}
+
+#[test]
+fn a_timeline_naming_its_start_keeps_it_and_pairs_only_its_own_end() {
+    let timeline = fill(
+        StateTimelineSpec::new(ID, STATE).time(UPDATED).into(),
+        &convoys(),
+    );
+    let ChartSpec::StateTimeline(timeline) = timeline else {
+        panic!()
+    };
+    assert_eq!(timeline.time, Some(UPDATED), "not the since field");
+    assert_eq!(timeline.end, None, "finished pairs with since");
+}
