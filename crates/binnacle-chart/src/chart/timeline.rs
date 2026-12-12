@@ -131,14 +131,14 @@ pub(super) struct Timeline {
     pub drawn: Vec<RunMark>,
 }
 
-/// An entity's identity, or a state's: its text, or its value written
-/// plainly.
 /// The entity a row's `row` value names: none for a null, which no runs
 /// are kept for, so null rows never share one entity's runs.
 pub(super) fn entity_of(value: &Value) -> Option<String> {
     (!matches!(value, Value::Null)).then(|| identity(value))
 }
 
+/// An entity's identity, or a state's: its text, or its value written
+/// plainly.
 pub(super) fn identity(value: &Value) -> String {
     match value {
         Value::Text(t) => t.clone(),
@@ -557,7 +557,7 @@ impl Chart {
         let strip = self.bands.strip().to_vec();
         let width = self.width();
         let mut runs = Vec::new();
-        let mut shown = Vec::new();
+        let mut shown = std::collections::HashSet::new();
         for item in strip.iter().filter(|i| i.key.is_some()) {
             let Some(row) = window_row(item.position, window) else {
                 continue;
@@ -583,7 +583,7 @@ impl Chart {
             let Some(entity) = entity_of(entity) else {
                 continue;
             };
-            shown.push(entity.clone());
+            shown.insert(entity.clone());
             for s in self.stretches(&entity, domain, columns) {
                 let paint = match &s.state {
                     Some(state) => self.state_paint(state),
