@@ -113,7 +113,7 @@ A chart of each entity's runs of states over time, an entity row each. Its sourc
 _Avoid_: Gantt, swimlanes, state chart
 
 **Run**:
-One entity's stretch in one state on a State timeline: the entity, a start, an optional end (none while it is the current state) and the state. Runs are the chart's one model of history, live state it holds and never saves, at most 4,096 an entity, the oldest dropped first. A Run Mark is one drawn.
+One entity's stretch in one state on a State timeline: the entity, a start, an optional end (none while it is the current state) and the state. Runs are the chart's one model of history, live state it holds and never saves, at most 4,096 an entity, the oldest dropped first, and kept for at most 4,096 deleted entities, the longest gone dropped first. A Run Mark is one drawn.
 _Avoid_: Span, segment, interval
 
 **Mixed run**:
