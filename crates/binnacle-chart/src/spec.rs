@@ -285,7 +285,9 @@ pub struct TimeSeriesSpec {
     /// An `interval` bucket over `x` ([`Bucket::interval`]); `None` reads
     /// the rows raw.
     pub bucket: Option<Bucket>,
-    /// Never empty: a spec built with none counts.
+    /// Never empty: a spec built with none counts. The first value's unit
+    /// takes the left value axis and the first other unit the right; a
+    /// value in a third unit is not applied, whichever is the more common.
     pub y: Vec<YChannel>,
     pub series: Option<Key>,
     pub style: SeriesStyle,

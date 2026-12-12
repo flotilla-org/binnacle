@@ -69,7 +69,8 @@ impl ChartSchema {
     }
 
     /// The series a measure over `time` splits by: the primary key less
-    /// `time`, where one field is left.
+    /// `time`, where one field is left. Two or more left name no one
+    /// series, and inference does not guess one.
     fn series_without(&self, time: Key) -> Option<Key> {
         match self
             .primary_key
