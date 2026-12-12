@@ -426,14 +426,9 @@ impl Chart {
             return;
         };
         let (from, to) = self.plain_window_range(&window);
-        let span = to - from;
-        // The width in use while the plot's columns of it stay within a
-        // twentieth of the window: the plot narrows and widens with its
-        // labels, which change as buckets come and go.
-        let w = match self.lod.mode {
-            Mode::Buckets(w) if (self.device_columns() * w as f64 - span).abs() <= span / 20.0 => w,
-            _ => self.width_for(span),
-        };
+        // The plot's margin only grows while it buckets (`Lod::left`), so
+        // its columns, and the width, settle.
+        let w = self.width_for(to - from);
         let density = self.density();
         let mode = match (pinned, self.lod.mode, density) {
             (Detail::Rows, ..) => {
