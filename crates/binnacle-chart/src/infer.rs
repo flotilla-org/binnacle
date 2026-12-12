@@ -465,7 +465,8 @@ pub fn check(spec: &ChartSpec, schema: &ChartSchema, support: &GroupingSupport) 
             optional(&mut st.end, "end", true, &mut not_applied);
         }
     }
-    // A measure in a third unit is left out, rather than mixing scales.
+    // A measure in a third unit is left out, rather than mixing scales;
+    // an unavailable chart draws nothing, so it leaves nothing out.
     let values = applied.values().into_owned();
     let units: Vec<Option<String>> = (values.iter())
         .map(|v| measure_unit(v, v.field.and_then(|k| schema.field(k)).map(|f| &f.field)))

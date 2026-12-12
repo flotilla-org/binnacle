@@ -483,6 +483,8 @@ impl Chart {
                         _ => self.legend_text(c),
                     },
                     label: self.cols.labels.get(c).cloned().flatten(),
+                    // The values level is innermost (`pivot_cols`), so the
+                    // columns cycle through the values in order.
                     measure: c % values.len().max(1),
                     data,
                 }
@@ -711,9 +713,13 @@ impl Chart {
     /// `Some(Some(ms))` for an `interval` (a calendar step at its shortest:
     /// a day, a week, 28 days a month), `None` where it declares neither.
     fn declared_spacing(&self) -> Option<Option<f64>> {
+        // Buckets have their spans; only rows break on spacing.
         let ChartSpec::TimeSeries(ts) = &self.applied else {
             return None;
         };
+        if !ts.raw() {
+            return None;
+        }
         let facts = &self.fields.get(&ts.x)?.facts;
         if facts.irregular {
             return Some(None);

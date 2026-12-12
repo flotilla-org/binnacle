@@ -511,7 +511,8 @@ impl From<HistogramSpec> for ChartSpec {
 }
 
 /// The columns of a pivot: by `series` if any, then by value where there
-/// are several (or no series).
+/// are several (or no series). The values level is innermost, so column
+/// `c` shows value `c % values`, as the chart reads it.
 pub(crate) fn pivot_cols(series: Option<Key>, values: usize) -> Vec<Level> {
     let mut cols: Vec<Level> = series.map(Level::field).into_iter().collect();
     if values > 1 || cols.is_empty() {

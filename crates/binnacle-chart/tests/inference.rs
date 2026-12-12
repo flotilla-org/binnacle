@@ -701,3 +701,21 @@ fn a_declared_interval_breaks_lines_past_twice_it_and_an_irregular_field_never()
     let mut s = scenario(spec(), rows.clone(), &irregular);
     assert_eq!(breaks(&settled(&mut s), &rows), Vec::<i64>::new());
 }
+
+#[test]
+fn a_bucketed_series_over_a_field_declaring_an_interval_keeps_its_line_whole() {
+    // Rows every minute, in five-minute buckets, over a field declaring
+    // fifteen seconds: buckets five minutes apart are no gap.
+    let rows: Vec<Reading> = (0..30).map(|m| (m, 1.0 + m as f64, 0.0, "north")).collect();
+    let mut quarter = convoys();
+    quarter.fields[4].field.facts.interval = Some(Step::Millis(15_000));
+    // Keyed by nothing, so no series is inferred.
+    quarter.primary_key.clear();
+    let spec = TimeSeriesSpec::new(UPDATED)
+        .bucket(binnacle_core::Bucket::interval("PT5M", "UTC"))
+        .y(vec![YChannel::new(AggregateValue::of(LATENCY, "average"))]);
+    let mut s = scenario(spec, rows, &quarter);
+    let f = settled(&mut s);
+    assert!(f.points.len() >= 6, "{} buckets", f.points.len());
+    assert!(f.points.iter().all(|p| !p.gap));
+}
