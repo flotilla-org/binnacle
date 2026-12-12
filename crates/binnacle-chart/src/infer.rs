@@ -482,6 +482,8 @@ pub fn check(spec: &ChartSpec, schema: &ChartSchema, support: &GroupingSupport) 
     }
     // A measure in a third unit is left out, rather than mixing scales;
     // an unavailable chart draws nothing, so it leaves nothing out.
+    // `values()` lists a spec's values in its channel's order (`y`, or a
+    // gauge's `value`), so `kept` pairs with that channel by position.
     let values = applied.values().into_owned();
     let units: Vec<Option<String>> = (values.iter())
         .map(|v| measure_unit(v, v.field.and_then(|k| schema.field(k)).map(|f| &f.field)))

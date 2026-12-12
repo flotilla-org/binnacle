@@ -328,7 +328,10 @@ impl Field {
         facts.range = range;
         facts.thresholds = thresholds;
         facts.categories = categories;
-        facts.interval = (p.get("interval").and_then(Json::as_str)).and_then(Step::parse);
+        // A spacing of nothing would break a line at every row.
+        facts.interval = (p.get("interval").and_then(Json::as_str))
+            .and_then(Step::parse)
+            .filter(|s| !matches!(s, Step::Millis(ms) if *ms <= 0));
         facts.irregular = p.get("irregular").and_then(Json::as_bool) == Some(true);
         facts.start = (self.has_role("end"))
             .then(|| p.get("start").and_then(Json::as_str).map(String::from))

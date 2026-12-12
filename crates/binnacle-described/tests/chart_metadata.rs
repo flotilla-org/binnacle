@@ -37,6 +37,7 @@ fn schema() -> Schema {
             {"name": "from", "type": "string", "roles": ["transition-from"]},
             {"name": "to", "type": "string", "roles": ["transition-to"]},
             {"name": "colour", "type": "string", "roles": ["color"]},
+            {"name": "instant", "type": "datetime", "roles": ["time"], "interval": "PT0S"},
             {"name": "odd", "type": "number", "aggregate": 7, "range": "wide",
              "interval": "soon", "thresholds": "many", "start": "started"}
         ]
@@ -122,6 +123,7 @@ fn time_fields_read_their_spacing_and_an_end_field_its_start() {
     assert!(!started.irregular);
     assert!(s.fields[6].facts().irregular);
     assert_eq!(s.fields[4].facts().start.as_deref(), Some("started"));
+    assert_eq!(s.fields[11].facts().interval, None, "a spacing of nothing");
 }
 
 #[test]
@@ -160,7 +162,7 @@ fn every_new_role_is_listed_and_unknown_roles_and_properties_are_kept() {
 #[test]
 fn properties_of_the_wrong_shape_say_nothing_but_are_kept() {
     let s = schema();
-    let odd = &s.fields[11];
+    let odd = &s.fields[12];
     let facts = odd.facts();
     assert_eq!(facts.aggregate, None);
     assert_eq!(facts.range, None);

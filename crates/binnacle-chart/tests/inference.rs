@@ -791,3 +791,36 @@ fn a_timeline_over_a_table_keyed_by_time_too_has_its_entity_for_rows() {
         .count();
     assert_eq!(timelines, 0);
 }
+
+#[test]
+fn a_flat_series_on_an_axis_that_spans_its_values_still_has_a_range() {
+    let mut schema = convoys();
+    schema.fields[5].field.unit = None;
+    let rows: Vec<Reading> = (0..10).map(|m| (m, 1000.0, 0.0, "north")).collect();
+    let spec = TimeSeriesSpec::new(UPDATED).y(vec![YChannel::field(LATENCY)]);
+    let mut s = scenario(spec, rows, &schema);
+    let f = settled(&mut s);
+    let ticks = left_ticks(&f);
+    assert!(ticks.len() >= 2, "{ticks:?}");
+    assert!(ticks.iter().all(|&t| t >= 1000.0), "no zero: {ticks:?}");
+    let ys: Vec<f32> = f.points.iter().map(|p| p.y).collect();
+    assert_eq!(ys.len(), 10);
+    assert!(
+        ys.iter()
+            .all(|&y| y >= f.plot.y && y <= f.plot.y + f.plot.height)
+    );
+}
+
+#[test]
+fn a_timeline_over_a_composite_key_takes_its_first_field_for_rows() {
+    let mut composite = convoys();
+    composite.primary_key = vec![REGION, ID];
+    let timeline = (suggest(&composite, &answered()).into_iter())
+        .find(|s| matches!(s.spec, ChartSpec::StateTimeline(_)))
+        .expect("a timeline");
+    let ChartSpec::StateTimeline(st) = timeline.spec else {
+        panic!()
+    };
+    assert_eq!(st.row, REGION);
+    assert_eq!(timeline.reason, "each Region's State over time, from Since");
+}

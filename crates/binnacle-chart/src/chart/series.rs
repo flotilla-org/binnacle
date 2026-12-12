@@ -726,6 +726,8 @@ impl Chart {
         }
         const DAY: f64 = 86_400_000.0;
         Some(Some(match facts.interval? {
+            // No spacing at all is none declared.
+            Step::Millis(ms) if ms <= 0 => return None,
             Step::Millis(ms) => ms as f64,
             Step::Days(n) => n as f64 * DAY,
             Step::Weeks(n) => n as f64 * 7.0 * DAY,
