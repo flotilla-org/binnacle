@@ -470,3 +470,20 @@ fn a_raw_time_series_takes_its_series_colours_from_its_rows() {
         ]
     );
 }
+
+#[test]
+fn restoring_colours_never_repaints_a_label_already_painted() {
+    let mut s = scenario(
+        BarSpec::new(STATE).series(STAGE),
+        vec![job("done", "build"), job("done", "test")],
+    );
+    let f = settled(&mut s);
+    assert_eq!(paint(&f, "build").unwrap().0, Paint::Series(0));
+    // A save that gave build another index, and one for a stage not seen.
+    s.chart
+        .restore_series_colors(&[("build".into(), 3), ("lint".into(), 5)]);
+    s.replace(vec![job("done", "build"), job("done", "lint")]);
+    let f = settled(&mut s);
+    assert_eq!(paint(&f, "build").unwrap().0, Paint::Series(0), "kept");
+    assert_eq!(paint(&f, "lint").unwrap().0, Paint::Series(5), "restored");
+}
