@@ -152,7 +152,7 @@ impl Chart {
             Value::DateTime(t) => Some(ms_of(*t)),
             Value::Text(t) => {
                 let local = parse_bucket_label(t)?;
-                Some(local_start(&self.bucket_zone(), local) as f64 * 1000.0)
+                Some(local_start(&self.bucket_zone(), local) as f64)
             }
             Value::Int(n) => Some(*n as f64),
             _ => None,
@@ -250,15 +250,15 @@ impl Chart {
             TimeWindow::Range { from, to } => (ms_of(from), ms_of(to)),
             TimeWindow::Last(length) => {
                 let zone = self.bucket_zone();
-                let now = self.now.unix_secs();
+                let now = self.now.unix_millis();
                 match self.bucket_step() {
                     Some(step) => {
                         let to = step.next(&zone, interval_start(step, &zone, now));
                         let from = interval_start(step, &zone, length.back(&zone, to));
-                        (from as f64 * 1000.0, to as f64 * 1000.0)
+                        (from as f64, to as f64)
                     }
                     None => {
-                        let span = (now - length.back(&zone, now)).max(1) as f64 * 1000.0;
+                        let span = (now - length.back(&zone, now)).max(1) as f64;
                         // Before the host's surface is known, to the
                         // millisecond.
                         let columns = f64::from(self.surface.width * self.surface.dots_x);
@@ -474,14 +474,14 @@ impl Chart {
             let (from, end) = self.window_range(window);
             (lo, to) = (lo.min(from), end);
         }
-        let mut at = interval_start(step, &zone, (lo / 1000.0).floor() as i64);
+        let mut at = interval_start(step, &zone, lo.floor() as i64);
         let mut starts = Vec::new();
         let more = |ms: f64| ms <= last || ms < to;
-        while more(at as f64 * 1000.0) && starts.len() < MAX_FILLED {
-            starts.push(at as f64 * 1000.0);
+        while more(at as f64) && starts.len() < MAX_FILLED {
+            starts.push(at as f64);
             at = step.next(&zone, at);
         }
-        starts.push(at as f64 * 1000.0);
+        starts.push(at as f64);
         // Held buckets the stepping missed (a zone the host named
         // differently) still show.
         for x in held {
@@ -639,17 +639,17 @@ impl Chart {
             let step = match step {
                 s if s >= 2_678_400 => Step::Months(1),
                 s if s >= 86_400 => Step::Days(s / 86_400),
-                s => Step::Seconds(s),
+                s => Step::Millis(s * 1000),
             };
-            let per = step.span().unwrap_or(1) as f64 * 1000.0;
+            let per = step.span().unwrap_or(1) as f64;
             if span / per > f64::from(width) {
                 continue;
             }
             let zone: &dyn Zone = &*self.zone;
-            let mut at = interval_start(step, zone, (lo / 1000.0).floor() as i64);
+            let mut at = interval_start(step, zone, lo.floor() as i64);
             let mut times = Vec::new();
-            while (at as f64) * 1000.0 <= hi && times.len() <= 64 {
-                if (at as f64) * 1000.0 >= lo {
+            while (at as f64) <= hi && times.len() <= 64 {
+                if (at as f64) >= lo {
                     times.push(at);
                 }
                 at = step.next(zone, at);
@@ -658,7 +658,7 @@ impl Chart {
                 .map(|t| {
                     let text = self.time_tick(t, step);
                     let w = self.measurer.width(&text, TextStyle::Tick);
-                    (t as f64 * 1000.0, text, w)
+                    (t as f64, text, w)
                 })
                 .collect();
             if fits(&ticks, lo, span, width, cw) {
@@ -670,9 +670,9 @@ impl Chart {
 
     /// A time tick's label: the part of its Stable Text the step needs, the
     /// time of day under a day, the date from a day on.
-    fn time_tick(&self, secs: i64, step: Step) -> String {
+    fn time_tick(&self, ms: i64, step: Step) -> String {
         let text = format_stable(
-            &Value::DateTime(Timestamp::from_unix_secs(secs)),
+            &Value::DateTime(Timestamp::from_unix_millis(ms)),
             None,
             Role::None,
             &FormatOptions::default(),
@@ -681,11 +681,11 @@ impl Chart {
         .text;
         let (date, time) = text.split_once(' ').unwrap_or((&text, ""));
         match step {
-            Step::Seconds(n) if n < 60 && !time.is_empty() => {
-                let local = interval::local(&*self.zone, secs).rem_euclid(60);
+            Step::Millis(n) if n < 60_000 && !time.is_empty() => {
+                let local = interval::local(&*self.zone, ms).rem_euclid(60_000) / 1000;
                 format!("{time}:{local:02}")
             }
-            Step::Seconds(_) if !time.is_empty() => time.to_owned(),
+            Step::Millis(_) if !time.is_empty() => time.to_owned(),
             _ => date.to_owned(),
         }
     }
