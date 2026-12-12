@@ -308,6 +308,22 @@ fn partial_specs_fill_their_missing_channels_by_the_same_rules() {
         Some(REGION),
         "a channel the spec names is kept"
     );
+    // A long table keyed by time too: the key less the time is the series,
+    // and with more than one field left there is none.
+    let mut long = schema.clone();
+    long.primary_key = vec![UPDATED, ID];
+    let series = |schema: &ChartSchema| match fill(
+        TimeSeriesSpec::new(UPDATED)
+            .y(vec![YChannel::field(LATENCY)])
+            .into(),
+        schema,
+    ) {
+        ChartSpec::TimeSeries(ts) => ts.series,
+        _ => panic!(),
+    };
+    assert_eq!(series(&long), Some(ID));
+    long.primary_key = vec![UPDATED, ID, REGION];
+    assert_eq!(series(&long), None);
 
     let gauge = fill(
         GaugeSpec::new(vec![AggregateValue::of(LATENCY, "average")]).into(),
