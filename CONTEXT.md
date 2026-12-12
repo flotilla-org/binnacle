@@ -112,6 +112,18 @@ _Avoid_: Auto-charting, recommendations
 A chart of each entity's runs of states over time, an entity row each. Its source is a current-state table: a row per entity, which scrolls as a band axis through a Window; `row` labels the band, `time` names the current run's start (inference fills it from the `since` role) and `end`, when given, ends it. A run is an entity, a start, an optional end and a state. Past runs come from the table's per-kind log (flotilla's `<kind>.log`, a row per change with `from`, `to` and `at`), an optional second history source the host hands in, which the chart asks for once on open: its rows in the window (a range Condition on `at`), at most 10,000. After that the chart records live changes from the main source itself, for the rows it reads: a row read in a new state starts a run (from its `since`, else from when the chart saw it) and ends the last one there, and `Removed` ends the last one at the delete. Runs are the chart's one model of history, fed by the log and by recording, so a later source of history (metrics, in long form) is only another feeder. Recorded history is live state, bounded by the window and never saved. Level of detail is per entity row: its runs while they are at most one a logical column, else each device column's last state, a column the state changed in shown mixed (`neutral`, hatched, `░` in a terminal) with its count of changes. Runs are coloured by their category's level where it declares one, else by the category's index; a run shows its state where it fits, and a `critical` one too narrow for it a `!`.
 _Avoid_: Gantt, swimlanes, state chart
 
+**Run**:
+One entity's stretch in one state on a State timeline: the entity, a start, an optional end (none while it is the current state) and the state. Runs are the chart's one model of history, live state it holds and never saves, at most 4,096 an entity, the oldest dropped first. A Run Mark is one drawn.
+_Avoid_: Span, segment, interval
+
+**Mixed run**:
+A device column of a bucketed entity row that the state changed in: drawn `neutral` (hatched, `░` in a terminal) and carrying its count of changes, where a column with one state is drawn as that state's run.
+_Avoid_: Mixed bucket, busy cell
+
+**History source**:
+A State timeline's optional second Table Source, handed in by the host (`Chart::set_history`): a log with a row per change, naming the entity, the state it went to, when, and optionally the state it came from (`History`, found by the `transition-to`, `time` and `transition-from` roles). The chart reads it once on open, through a View Spec Effect (`HistoryRequested`) with a range Condition on `at` over its window, and treats it as a snapshot: later notices from it are ignored.
+_Avoid_: Audit table, event source
+
 ### Described tables
 
 **Described Table**:
