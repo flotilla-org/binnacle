@@ -660,7 +660,9 @@ impl Chart {
         };
         let scale = scale_for(0);
         let labels = self.tick_labels(&scale, axes.units[0].clone());
-        let right_axis = (axes.units.len() > 1).then(|| {
+        // A second unit's axis shows once it has a value to place.
+        let plotted = |axis| tops(axis).iter().any(|v| v.is_finite());
+        let right_axis = (axes.units.len() > 1 && plotted(1)).then(|| {
             let scale = scale_for(1);
             (scale, axes.units[1].clone())
         });

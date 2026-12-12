@@ -1,7 +1,9 @@
 //! The small UCUM registry: the codes the formatter scales or writes out its
 //! own way (any other code is a literal suffix), the unit an aggregate
 //! keeps, and which units convert to which, so series in compatible units
-//! share an axis.
+//! share an axis. Conversion knows only the table's codes and those per a
+//! time (`By/s`, `{requests}/min`): `1/s` does not convert to `Hz`, which
+//! the table does not hold, and an unknown code converts only to itself.
 
 use crate::format::{fewest_decimals, number, one_line};
 

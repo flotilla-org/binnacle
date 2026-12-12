@@ -824,3 +824,20 @@ fn a_timeline_over_a_composite_key_takes_its_first_field_for_rows() {
     assert_eq!(st.row, REGION);
     assert_eq!(timeline.reason, "each Region's State over time, from Since");
 }
+
+#[test]
+fn a_second_unit_with_nothing_to_place_draws_no_axis_yet() {
+    // Bytes, in a second unit, are never numbers here.
+    let rows: Vec<Reading> = (0..10)
+        .map(|m| (m, 400.0 + m as f64, f64::NAN, "north"))
+        .collect();
+    let spec =
+        TimeSeriesSpec::new(UPDATED).y(vec![YChannel::field(LATENCY), YChannel::field(BYTES)]);
+    let mut s = scenario(spec, rows, &convoys());
+    let f = settled(&mut s);
+    let right = (f.texts.iter())
+        .filter(|t| t.x >= f.plot.x + f.plot.width)
+        .count();
+    assert_eq!(right, 0, "no right axis: {:?}", f.texts);
+    assert!(!left_ticks(&f).is_empty() || f.texts.iter().any(|t| t.x < f.plot.x));
+}

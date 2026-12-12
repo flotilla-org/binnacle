@@ -915,7 +915,8 @@ impl Chart {
         let (left_numbers, right_numbers) = (numbers(0), numbers(1));
         let scale = Scale::new(left_numbers.into_iter(), intervals);
         let labels = self.tick_labels(&scale, axes.units[0].clone());
-        let right_axis = match axes.units.len() > 1 {
+        // A second unit's axis shows once it has a value to place.
+        let right_axis = match axes.units.len() > 1 && !right_numbers.is_empty() {
             true => {
                 let scale = Scale::new(right_numbers.into_iter(), intervals);
                 let labels = self.tick_labels(&scale, axes.units[1].clone());

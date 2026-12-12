@@ -48,6 +48,7 @@ impl FieldFacts {
     /// last declared of two at the same value. `None` below every
     /// threshold, or with none.
     pub fn level_at(&self, value: f64) -> Option<Level> {
+        // A NaN value passes no threshold, and a schema's are finite.
         (self.thresholds.iter())
             .filter(|t| t.value <= value)
             .max_by(|a, b| a.value.total_cmp(&b.value))
