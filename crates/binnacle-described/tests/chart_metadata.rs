@@ -169,3 +169,27 @@ fn properties_of_the_wrong_shape_say_nothing_but_are_kept() {
     assert_eq!(facts.start, None, "only an end field pairs with a start");
     assert_eq!(odd.property("range"), Some(&json!("wide")));
 }
+
+#[test]
+fn a_column_formats_by_time_wherever_its_field_lists_it_else_its_first_known_role() {
+    use binnacle_described::{DescribedSource, HostRequest, Message, Received, Scope};
+    use binnacle_format::Role;
+    let mut source = DescribedSource::new("convoys", Scope::new("flotilla"));
+    assert!(matches!(
+        source.poll_request(),
+        Some(HostRequest::OpenWatch(_))
+    ));
+    let table = json!({"type": "table", "schema": {"fields": [
+        {"name": "id", "type": "integer", "roles": ["key"]},
+        {"name": "since", "type": "datetime", "roles": ["since"]},
+        {"name": "both", "type": "datetime", "roles": ["since", "time"]},
+        {"name": "state", "type": "string", "roles": ["weather", "state"]},
+    ], "primaryKey": ["id"]}});
+    let message = Message::from_json(&table).unwrap();
+    assert!(matches!(source.receive(message), Received::Applied(_)));
+    let role = |name| (source.column(source.column_key(name).unwrap()).unwrap()).role();
+    assert_eq!(role("id"), Role::None);
+    assert_eq!(role("since"), Role::Since);
+    assert_eq!(role("both"), Role::Time, "dates still draw relative");
+    assert_eq!(role("state"), Role::State);
+}
