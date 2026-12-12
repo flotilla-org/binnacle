@@ -1,6 +1,7 @@
 //! The inline table's two presentations on a test backend: full screen
 //! and inline are one session, `f` switching between them.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
 
 use std::cell::RefCell;

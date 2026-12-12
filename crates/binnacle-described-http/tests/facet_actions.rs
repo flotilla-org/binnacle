@@ -2,7 +2,10 @@
 //! row's Facets are its Open Row Actions, one per presentation, and
 //! choosing one, or Activate falling through to one, emits `FacetOpened`.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
+#[path = "../../binnacle-described/tests/support/http.rs"]
+mod support_http;
 
 use std::collections::BTreeMap;
 
@@ -12,7 +15,8 @@ use binnacle_described_http::{Blocking, Endpoint, Options};
 use binnacle_testkit::Scenario;
 use binnacle_testkit::fake_tables::{FakeTable, FakeTables, Running};
 use serde_json::json;
-use support::{Table, VIEWPORT, scenario, until_synced};
+use support::{Table, VIEWPORT, scenario};
+use support_http::until_synced;
 
 /// Terminal launches with two routes to their terminal (a cleat session
 /// while Running, a jackstay while Idle), a shell command and a link.

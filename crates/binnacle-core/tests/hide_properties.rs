@@ -11,7 +11,7 @@ use binnacle_core::{
     Action, Axis, AxisConfig, Condition, Effect, FindQuery, FocusStep, Grid, HIDE_CAP, Key,
     Modifiers, PointerEvent, Snapshot, TextQuery, TextSupport, ViewSpec, Viewport,
 };
-use binnacle_memory::MemorySource;
+use binnacle_testkit::MemorySource;
 use binnacle_testkit::{Record, RecordTable, Scenario};
 use hegel::generators as gs;
 use hegel::{Generator, TestCase};

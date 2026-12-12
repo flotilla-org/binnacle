@@ -7,7 +7,7 @@ use binnacle_core::{
     Action, Axis, AxisConfig, ChangeNotice, Edge, FocusStep, Grid, Key, Position, ScrollAnchor,
     Viewport,
 };
-use binnacle_memory::IdentitySource;
+use binnacle_testkit::IdentitySource;
 use binnacle_testkit::{PumpSource, Scenario, ScenarioSource};
 
 fn table() -> Scenario<binnacle_testkit::IdentityTable> {

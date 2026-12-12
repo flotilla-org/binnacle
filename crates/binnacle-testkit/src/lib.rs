@@ -13,7 +13,9 @@ mod render;
 mod scenario;
 mod tree;
 
-pub use binnacle_memory::{PumpSource, Transposed};
+// The memory sources a lower crate's tests drive, so its tests need no dev-dependency on
+// binnacle-memory, which sits above it.
+pub use binnacle_memory::{IdentitySource, MemorySource, MovePolicy, PumpSource, Transposed};
 pub use pivot::PivotTable;
 pub use render::render;
 pub use scenario::{

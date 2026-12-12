@@ -1,5 +1,5 @@
 ---
-source: crates/binnacle-described/tests/tables_example.rs
+source: crates/binnacle-ratatui/tests/tables_example.rs
 expression: text
 ---
       Name                                │Phase│Namespace│metadata.resourceVersion│Created│Deleted│

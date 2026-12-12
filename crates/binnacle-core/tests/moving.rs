@@ -7,7 +7,7 @@ use binnacle_core::{
     Action, Axis, AxisConfig, ChangeNotice, Cursor, DropTarget, Effect, Grid, Key, Mode, Modifiers,
     PointerEvent, SortColumn, SortSpec, Support, ViewEdit, ViewSpec, Viewport,
 };
-use binnacle_memory::MovePolicy;
+use binnacle_testkit::MovePolicy;
 use binnacle_testkit::{IdentityTable, RecordTable, Scenario};
 
 /// 20 rows of 1 with a Gap of 1 under a 1-high header band; 5 columns of 6
@@ -589,7 +589,7 @@ fn a_reset_after_the_release_leaves_the_requested_drop_as_released() {
         g.pointer(PointerEvent::moved(39.0, 0.5));
         g.pointer(PointerEvent::up(39.0, 0.5));
     });
-    s.source.cols = binnacle_memory::IdentitySource::new(0);
+    s.source.cols = binnacle_testkit::IdentitySource::new(0);
     s.input(|g| g.notify(Axis::Cols, ChangeNotice::Reset(0)));
     let requested: Vec<Effect> = (s.effects().into_iter())
         .filter(|e| matches!(e, Effect::MoveRequested { .. }))

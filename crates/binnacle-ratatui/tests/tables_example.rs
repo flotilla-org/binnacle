@@ -5,6 +5,7 @@
 #[path = "../examples/binnacle-tables/table.rs"]
 mod table;
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
 
 use std::time::Duration;

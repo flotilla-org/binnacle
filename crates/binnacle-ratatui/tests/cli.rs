@@ -2,6 +2,7 @@
 //! giving the same rows and columns everywhere, and the inline viewport on
 //! a test backend.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
 
 #[path = "../examples/binnacle-tables/feed.rs"]
@@ -857,7 +858,7 @@ fn example() -> std::path::PathBuf {
             "build",
             profile,
             "-p",
-            "binnacle-described",
+            "binnacle-ratatui",
             "--example",
             "binnacle-tables",
         ])

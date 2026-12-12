@@ -1,5 +1,5 @@
 ---
-source: crates/binnacle-described/tests/cli.rs
+source: crates/binnacle-ratatui/tests/cli.rs
 expression: text
 ---
 {"name":"alpha","phase":"Running","started":"2026-10-29T10:00:00.000000002Z","cpus":4,"load":0.5,"note":"","host":"feta","spec":{"image":"rust"}}

@@ -396,8 +396,8 @@ impl PumpSource for PastTheEnd {
 fn a_located_position_past_the_count_counts_as_the_edited_key_leaving() {
     let grid = Grid::new(AxisConfig::new(20, 1.0), AxisConfig::new(3, 6.0));
     let source = PastTheEnd(IdentityTable {
-        rows: binnacle_memory::IdentitySource::new(20),
-        cols: binnacle_memory::IdentitySource::new(3),
+        rows: binnacle_testkit::IdentitySource::new(20),
+        cols: binnacle_testkit::IdentitySource::new(3),
     });
     let mut s = Scenario::new(grid, source);
     s.frame(V);

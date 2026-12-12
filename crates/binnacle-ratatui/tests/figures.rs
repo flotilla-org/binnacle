@@ -1,6 +1,7 @@
 //! What a watch sends besides its rows: a `count` gives the rows' Totals,
 //! and a `values` a column's Distinct Values.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
 
 use binnacle_core::{

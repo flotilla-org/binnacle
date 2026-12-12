@@ -1,5 +1,5 @@
 ---
-source: crates/binnacle-described/tests/cli.rs
+source: crates/binnacle-ratatui/tests/cli.rs
 expression: "frames[0]"
 ---
 

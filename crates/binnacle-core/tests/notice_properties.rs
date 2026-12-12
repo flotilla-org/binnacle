@@ -7,7 +7,7 @@ use binnacle_core::{
     Action, Axis, AxisConfig, ChangeNotice, Edge, FocusEnd, FocusStep, Grid, Key, Mode, Modifiers,
     PointerEvent, ScrollAnchor, Viewport,
 };
-use binnacle_memory::IdentitySource;
+use binnacle_testkit::IdentitySource;
 use binnacle_testkit::{IdentityTable, KeyedTable, Scenario};
 use hegel::generators as gs;
 use hegel::{Generator, TestCase};

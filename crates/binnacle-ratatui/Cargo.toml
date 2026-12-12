@@ -29,6 +29,9 @@ unicode-segmentation.workspace = true
 signal-hook = "0.3"
 
 [dev-dependencies]
+# The tests over Described Tables and the binnacle-tables example need the CLI's
+# `described` and `clap` features, which the crate's own features only forward.
+binnacle-cli = { workspace = true, features = ["described", "clap"] }
 binnacle-described.workspace = true
 binnacle-described-http.workspace = true
 binnacle-testkit = { workspace = true, features = ["fake-tables"] }

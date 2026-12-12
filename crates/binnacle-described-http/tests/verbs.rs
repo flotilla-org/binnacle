@@ -3,7 +3,10 @@
 //! row's menu offers its subject kind's verbs, and invoking one posts it,
 //! marks its targets and reads back each subject's outcome.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
+#[path = "../../binnacle-described/tests/support/http.rs"]
+mod support_http;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -21,11 +24,12 @@ use binnacle_testkit::fake_tables::{
 };
 use rigging_verbs::wire::Invocation;
 use serde_json::json;
-use support::{Table, VIEWPORT, column_down, feed, scenario, until_synced};
+use support::{Table, VIEWPORT, column_down, feed, scenario};
+use support_http::until_synced;
 
 fn fixture(name: &str) -> FakeTable {
     let path = format!(
-        "{}/tests/fixtures/{name}.ndjson",
+        "{}/../binnacle-described/tests/fixtures/{name}.ndjson",
         env!("CARGO_MANIFEST_DIR")
     );
     FakeTable::from_fixture(path).unwrap()

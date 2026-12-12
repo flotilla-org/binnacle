@@ -12,7 +12,7 @@ use binnacle_core::{
     Effect, FocusEnd, FocusStep, Grid, HeaderClick, Key, Mode, Modifiers, PointerEvent,
     PointerKind, Position, ScrollAnchor, SelectionUnit, Snapshot, Viewport,
 };
-use binnacle_memory::IdentitySource;
+use binnacle_testkit::IdentitySource;
 use binnacle_testkit::{IdentityTable, PumpSource, Scenario, ScenarioSource};
 use hegel::generators as gs;
 use hegel::{Generator, TestCase};

@@ -7,7 +7,7 @@ use binnacle_core::{
     Action, Axis, AxisConfig, ChangeNotice, Damage, Edge, Effect, Grid, Key, PointerEvent,
     Position, Viewport,
 };
-use binnacle_memory::IdentitySource;
+use binnacle_testkit::IdentitySource;
 use binnacle_testkit::{IdentityTable, PumpSource, Scenario, ScenarioSource};
 
 #[test]

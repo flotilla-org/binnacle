@@ -2,14 +2,18 @@
 //! slicer as a `where` clause and gets every matching row of a table bigger
 //! than its cap.
 
+#[path = "../../binnacle-described/tests/support/mod.rs"]
 mod support;
+#[path = "../../binnacle-described/tests/support/http.rs"]
+mod support_http;
 
 use binnacle_core::{Condition, Value as Listed};
 use binnacle_described::{DescribedSource, Scope, Wire};
 use binnacle_described_http::{Blocking, Endpoint, Options};
 use binnacle_memory::PumpSource;
 use binnacle_testkit::fake_tables::{FakeTable, FakeTables};
-use support::{scenario, until_synced};
+use support::scenario;
+use support_http::until_synced;
 
 #[test]
 fn a_slicer_on_a_table_past_the_cap_ends_with_every_matching_row() {

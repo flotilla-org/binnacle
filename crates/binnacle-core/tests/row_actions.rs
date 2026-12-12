@@ -14,7 +14,7 @@ use binnacle_core::{
     Grid, Key, ParamType, ParamValue, Picks, PointerEvent, Position, RowAction, RowConfirm,
     Viewport,
 };
-use binnacle_memory::PumpSource;
+use binnacle_testkit::PumpSource;
 use binnacle_testkit::{KeyedTable, Scenario, ScenarioSource};
 
 const V: Viewport = Viewport {

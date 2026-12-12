@@ -16,6 +16,9 @@ tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util"] }
 
 [dev-dependencies]
 binnacle-core.workspace = true
+binnacle-format.workspace = true
 binnacle-memory.workspace = true
 binnacle-testkit = { workspace = true, features = ["fake-tables"] }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util", "macros"] }
+rigging-verbs.workspace = true
+serde_json.workspace = true
