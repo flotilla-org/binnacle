@@ -696,7 +696,8 @@ impl Transport {
     }
 
     /// `response`'s whole body, or why there is none: it did not all come
-    /// within the timeout, or is over [`MAX_ANSWER_BODY`]. A verb's answer
+    /// within the timeout, the connection broke, or it is over
+    /// [`MAX_ANSWER_BODY`]. A verb's answer
     /// cut short is no answer.
     async fn whole(
         &self,
@@ -708,7 +709,10 @@ impl Transport {
             let mut body = Vec::new();
             let mut incoming = response.into_body();
             while let Some(frame) = incoming.frame().await {
-                if let Ok(data) = frame.map_err(|_| cut())?.into_data() {
+                if let Ok(data) = frame
+                    .map_err(|e| format!("the connection broke: {e}"))?
+                    .into_data()
+                {
                     body.extend_from_slice(&data);
                 }
                 if body.len() > MAX_ANSWER_BODY {
