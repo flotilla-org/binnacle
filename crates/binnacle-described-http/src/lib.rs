@@ -128,8 +128,10 @@ impl Default for Follow {
 }
 
 /// How many failed attempts in a row a verb's request retries when
-/// [`Options::retries`] is `None`. A repeat of an invocation does nothing
-/// new, so retrying one the server may have taken is safe.
+/// [`Options::retries`] is `None`. The server takes the invocation id as
+/// the run's identity, so a repeat does nothing new
+/// ([`rigging_verbs`' `Invocation`](https://github.com/flotilla-org/rigging/blob/main/crates/rigging-verbs/src/wire.rs)):
+/// retrying one the server may have taken is safe.
 pub const VERB_RETRIES: u32 = 2;
 
 /// What the host gives the transport.
@@ -435,17 +437,25 @@ impl Transport {
             let why = match self.send(method.clone(), &target, body.clone()).await {
                 Ok(response) => {
                     let status = response.status();
-                    let body = self.body(response, MAX_ANSWER_BODY).await;
-                    if !status.is_server_error() {
-                        emit(Event::Answered {
-                            invocation: invocation.clone(),
-                            status: status.as_u16(),
-                            body,
-                        });
-                        return;
+                    match self.whole(response).await {
+                        Some(body) if !status.is_server_error() => {
+                            emit(Event::Answered {
+                                invocation: invocation.clone(),
+                                status: status.as_u16(),
+                                body,
+                            });
+                            return;
+                        }
+                        Some(body) => {
+                            let body = &body[..body.len().min(MAX_RETRY_BODY)];
+                            let body = String::from_utf8_lossy(body);
+                            format!("the server answered {status}: {}", body.trim())
+                        }
+                        None => format!(
+                            "the server answered {status}, but not whole within {:?}",
+                            self.options.timeout
+                        ),
                     }
-                    let body = String::from_utf8_lossy(&body[..body.len().min(MAX_RETRY_BODY)]);
-                    format!("the server answered {status}: {}", body.trim())
                 }
                 Err(NotSent::Unserved(why)) => {
                     emit(Event::Lost {
@@ -682,6 +692,27 @@ impl Transport {
         self.pace().wait = true;
         emit(Event::Ended);
         Attempt::Done
+    }
+
+    /// `response`'s whole body, if it all comes within the timeout and is
+    /// at most [`MAX_ANSWER_BODY`]: a verb's answer cut short is no answer.
+    async fn whole(&self, response: hyper::Response<hyper::body::Incoming>) -> Option<Vec<u8>> {
+        let read = async {
+            let mut body = Vec::new();
+            let mut incoming = response.into_body();
+            while let Some(frame) = incoming.frame().await {
+                if let Ok(data) = frame.ok()?.into_data() {
+                    body.extend_from_slice(&data);
+                }
+                if body.len() > MAX_ANSWER_BODY {
+                    return None;
+                }
+            }
+            Some(body)
+        };
+        tokio::time::timeout(self.options.timeout, read)
+            .await
+            .ok()?
     }
 
     /// Up to `most` bytes of `response`'s body: what comes within the

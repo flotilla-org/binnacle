@@ -1187,3 +1187,35 @@ fn a_verb_retries_a_5xx_then_is_lost_and_a_follow_gives_up_in_time() {
     assert!(began.elapsed() >= Duration::from_millis(150));
     assert!(fake.requests().len() - posts >= 5, "followed every 20 ms");
 }
+
+#[test]
+fn an_answer_cut_short_by_the_timeout_is_retried_then_lost() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    // Each request gets the head and half the body it promises, then nothing.
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let head = "HTTP/1.1 200 OK\r\ncontent-length: 20\r\n\r\n{\"invocation\":";
+            stream.write_all(head.as_bytes()).unwrap();
+            held.push(stream);
+        }
+    });
+    let options = Options::new(Endpoint::Tcp(url))
+        .timeout(Duration::from_millis(100))
+        .backoff(Backoff {
+            initial: Duration::from_millis(10),
+            ..Backoff::default()
+        });
+    let transport = Blocking::new(options).unwrap();
+    transport.open(verb("convoy.look", "i1"));
+    let lost = transport.recv_timeout(WAIT);
+    let Some(Event::Lost { invocation, why }) = lost else {
+        panic!("{lost:?}")
+    };
+    assert_eq!(invocation, "i1");
+    assert!(why.contains("not whole"), "{why}");
+}
