@@ -21,7 +21,7 @@ use binnacle_layout::view::{
 };
 use binnacle_layout::{JsonId, Layout, Order};
 use binnacle_ratatui::cli::{
-    CliTable, Exit, Format, InlineOptions, Selection, print, print_rows, run_inline_with,
+    CliTable, Exit, Format, InlineOptions, Live, Selection, print, print_rows, run_inline_with,
 };
 use ratatui::backend::{Backend, ClearType, TestBackend, WindowSize};
 use ratatui::buffer::{Buffer, Cell};
@@ -449,25 +449,21 @@ fn a_change_notice_from_the_live_feed_shows_in_the_next_frame() {
     let mut source = crews();
     let calls = Rc::new(RefCell::new(0));
     let counted = Rc::clone(&calls);
-    let live = Box::new(
-        move |source: &mut DescribedSource,
-              _: &mut binnacle_core::Grid,
-              _: Vec<binnacle_core::Effect>| {
-            *counted.borrow_mut() += 1;
-            if *counted.borrow() != 2 {
-                return Some(Vec::new());
-            }
-            let row = [("name".to_owned(), Wire::Text("alfa-zulu".into()))].into();
-            let upsert = Message::Upsert {
-                key: vec![Wire::Text("alfa-zulu".into())],
-                row,
-            };
-            match source.receive(upsert) {
-                Received::Applied(notices) => Some(notices),
-                other => panic!("{other:?}"),
-            }
-        },
-    );
+    let live: Live<DescribedSource> = Box::new(move |source, _, _| {
+        *counted.borrow_mut() += 1;
+        if *counted.borrow() != 2 {
+            return Some(Vec::new());
+        }
+        let row = [("name".to_owned(), Wire::Text("alfa-zulu".into()))].into();
+        let upsert = Message::Upsert {
+            key: vec![Wire::Text("alfa-zulu".into())],
+            row,
+        };
+        match source.receive(upsert) {
+            Received::Applied(notices) => Some(notices),
+            other => panic!("{other:?}"),
+        }
+    });
     let options = InlineOptions {
         live: Some(live),
         origin: Some(Timestamp::from_unix_secs(1_793_232_000)),
@@ -499,32 +495,28 @@ fn chosen_after(resyncs: &[bool]) -> (Exit, String) {
         .collect();
     let frames = Rc::new(RefCell::new(0));
     let counted = Rc::clone(&frames);
-    let live = Box::new(
-        move |source: &mut DescribedSource,
-              _: &mut binnacle_core::Grid,
-              _: Vec<binnacle_core::Effect>| {
-            *counted.borrow_mut() += 1;
-            // The first three frames: the table, then each move.
-            if *counted.borrow() <= 3 {
-                return Some(Vec::new());
+    let live: Live<DescribedSource> = Box::new(move |source, _, _| {
+        *counted.borrow_mut() += 1;
+        // The first three frames: the table, then each move.
+        if *counted.borrow() <= 3 {
+            return Some(Vec::new());
+        }
+        let received: Vec<Received> = match steps.pop() {
+            None => Vec::new(),
+            Some(Some(true)) => vec![source.ended()],
+            Some(Some(false)) => vec![source.receive(Message::Resync)],
+            Some(None) => (support::messages("crews.ndjson").into_iter())
+                .map(|m| source.receive(m))
+                .collect(),
+        };
+        let mut notices = Vec::new();
+        for received in received {
+            if let Received::Applied(n) = received {
+                notices.extend(n);
             }
-            let received: Vec<Received> = match steps.pop() {
-                None => Vec::new(),
-                Some(Some(true)) => vec![source.ended()],
-                Some(Some(false)) => vec![source.receive(Message::Resync)],
-                Some(None) => (support::messages("crews.ndjson").into_iter())
-                    .map(|m| source.receive(m))
-                    .collect(),
-            };
-            let mut notices = Vec::new();
-            for received in received {
-                if let Received::Applied(n) = received {
-                    notices.extend(n);
-                }
-            }
-            Some(notices)
-        },
-    );
+        }
+        Some(notices)
+    });
     let options = InlineOptions {
         live: Some(live),
         origin: Some(Timestamp::from_unix_secs(1_793_232_000)),
@@ -583,14 +575,10 @@ fn a_live_feed_that_ends_closes_the_viewport_choosing_nothing() {
     let mut source = crews();
     let calls = Rc::new(RefCell::new(0));
     let counted = Rc::clone(&calls);
-    let live = Box::new(
-        move |_: &mut DescribedSource,
-              _: &mut binnacle_core::Grid,
-              _: Vec<binnacle_core::Effect>| {
-            *counted.borrow_mut() += 1;
-            (*counted.borrow() < 2).then(Vec::new)
-        },
-    );
+    let live: Live<DescribedSource> = Box::new(move |_, _, _| {
+        *counted.borrow_mut() += 1;
+        (*counted.borrow() < 2).then(Vec::new)
+    });
     let options = InlineOptions {
         live: Some(live),
         origin: Some(Timestamp::from_unix_secs(1_793_232_000)),
@@ -1453,30 +1441,26 @@ fn a_burst_of_changes_yields_to_a_key_press_between_frames() {
     let mut source = crews();
     let queued = Rc::new(RefCell::new(100_000u32));
     let left = Rc::clone(&queued);
-    let live = Box::new(
-        move |source: &mut DescribedSource,
-              _: &mut binnacle_core::Grid,
-              _: Vec<binnacle_core::Effect>| {
-            let mut notes = feed::Notes::default();
-            let next = || {
-                let mut left = left.borrow_mut();
-                *left = left.checked_sub(1)?;
-                let name = format!("burst-{left}");
-                let row = [("name".to_owned(), Wire::Text(name.clone()))].into();
-                let key = vec![Wire::Text(name)];
-                Some(Wired::Message(Message::Upsert { key, row }))
-            };
-            feed::drain(
-                source,
-                None,
-                next,
-                |_| {},
-                &mut notes,
-                Duration::from_millis(5),
-            )
-            .ok()
-        },
-    );
+    let live: Live<DescribedSource> = Box::new(move |source, _, _| {
+        let mut notes = feed::Notes::default();
+        let next = || {
+            let mut left = left.borrow_mut();
+            *left = left.checked_sub(1)?;
+            let name = format!("burst-{left}");
+            let row = [("name".to_owned(), Wire::Text(name.clone()))].into();
+            let key = vec![Wire::Text(name)];
+            Some(Wired::Message(Message::Upsert { key, row }))
+        };
+        feed::drain(
+            source,
+            None,
+            next,
+            |_| {},
+            &mut notes,
+            Duration::from_millis(5),
+        )
+        .ok()
+    });
     let options = InlineOptions {
         live: Some(live),
         origin: Some(Timestamp::from_unix_secs(1_793_232_000)),
