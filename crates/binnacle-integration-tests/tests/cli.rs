@@ -1562,10 +1562,7 @@ fn binnacle_tables_live_runs_a_destructive_verb_from_the_row_menu() {
     use binnacle_described_http::{Blocking, Endpoint, Options};
     use binnacle_testkit::fake_tables::{FakeTable, FakeTables};
 
-    let fixture = |name: &str| {
-        let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-        FakeTable::from_fixture(path).unwrap()
-    };
+    let fixture = |name: &str| FakeTable::from_fixture(support::path(name)).unwrap();
     let schema = binnacle_described::Schema::from_json(&json!({
         "fields": [
             {"name": "name", "type": "string"},
