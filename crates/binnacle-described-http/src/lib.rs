@@ -310,6 +310,8 @@ struct Pace {
     /// The jitter's random state.
     random: u64,
     /// When each verb's run being followed was first followed, and last.
+    /// A run's entry goes at the first follow of any run after its last
+    /// one is [`Follow::within`] old, so a finished run's lingers that long.
     following: HashMap<String, (Instant, Instant)>,
 }
 
@@ -403,9 +405,11 @@ impl Transport {
     /// refused connection, a timeout or a 5xx is retried with backoff, up to
     /// [`Options::retries`], else [`VERB_RETRIES`], times, without pacing
     /// the watches. One event goes to `emit`: [`Event::Answered`] with any
-    /// other answer, else [`Event::Lost`], when the retries ran out, the
-    /// options cannot make the request or the run has been followed for
-    /// [`Follow::within`]. An `OpenWatch` is [`Event::Unserved`].
+    /// other answer, else [`Event::Lost`], when the retries ran out (a 5xx
+    /// on the last attempt too: the server could not take the verb, so its
+    /// outcome is unknown), the options cannot make the request or the run
+    /// has been followed for [`Follow::within`]. An `OpenWatch` is
+    /// [`Event::Unserved`].
     pub async fn invoke(&self, request: &HostRequest, mut emit: impl FnMut(Event)) {
         let (invocation, method, target, body) = match request {
             HostRequest::InvokeVerb(verb) => {
@@ -438,7 +442,7 @@ impl Transport {
                 Ok(response) => {
                     let status = response.status();
                     match self.whole(response).await {
-                        Some(body) if !status.is_server_error() => {
+                        Ok(body) if !status.is_server_error() => {
                             emit(Event::Answered {
                                 invocation: invocation.clone(),
                                 status: status.as_u16(),
@@ -446,15 +450,12 @@ impl Transport {
                             });
                             return;
                         }
-                        Some(body) => {
+                        Ok(body) => {
                             let body = &body[..body.len().min(MAX_RETRY_BODY)];
                             let body = String::from_utf8_lossy(body);
                             format!("the server answered {status}: {}", body.trim())
                         }
-                        None => format!(
-                            "the server answered {status}, but not whole within {:?}",
-                            self.options.timeout
-                        ),
+                        Err(why) => format!("the server answered {status}, but {why}"),
                     }
                 }
                 Err(NotSent::Unserved(why)) => {
@@ -694,25 +695,31 @@ impl Transport {
         Attempt::Done
     }
 
-    /// `response`'s whole body, if it all comes within the timeout and is
-    /// at most [`MAX_ANSWER_BODY`]: a verb's answer cut short is no answer.
-    async fn whole(&self, response: hyper::Response<hyper::body::Incoming>) -> Option<Vec<u8>> {
+    /// `response`'s whole body, or why there is none: it did not all come
+    /// within the timeout, or is over [`MAX_ANSWER_BODY`]. A verb's answer
+    /// cut short is no answer.
+    async fn whole(
+        &self,
+        response: hyper::Response<hyper::body::Incoming>,
+    ) -> Result<Vec<u8>, String> {
+        let timeout = self.options.timeout;
+        let cut = || format!("not whole within {timeout:?}");
         let read = async {
             let mut body = Vec::new();
             let mut incoming = response.into_body();
             while let Some(frame) = incoming.frame().await {
-                if let Ok(data) = frame.ok()?.into_data() {
+                if let Ok(data) = frame.map_err(|_| cut())?.into_data() {
                     body.extend_from_slice(&data);
                 }
                 if body.len() > MAX_ANSWER_BODY {
-                    return None;
+                    return Err(format!("over {MAX_ANSWER_BODY} bytes"));
                 }
             }
-            Some(body)
+            Ok(body)
         };
-        tokio::time::timeout(self.options.timeout, read)
+        tokio::time::timeout(timeout, read)
             .await
-            .ok()?
+            .unwrap_or_else(|_| Err(cut()))
     }
 
     /// Up to `most` bytes of `response`'s body: what comes within the
