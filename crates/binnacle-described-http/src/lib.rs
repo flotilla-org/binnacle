@@ -314,7 +314,7 @@ struct Pace {
 /// Why a request was not sent, or no answer came.
 enum NotSent {
     /// The options cannot make it.
-    Unserved(Unserved),
+    Unserved(Box<Unserved>),
     /// Refused or timed out, and why: try again after the backoff.
     Retry(String),
 }
@@ -517,7 +517,7 @@ impl Transport {
         let (host, path) = match &self.options.endpoint {
             Endpoint::Tcp(base) => match split(base) {
                 Some((host, prefix)) => (host, format!("{prefix}{target}")),
-                None => return Err(NotSent::Unserved(Unserved::Endpoint)),
+                None => return Err(NotSent::Unserved(Box::new(Unserved::Endpoint))),
             },
             Endpoint::Unix(_) | Endpoint::Pipe(_) => ("localhost".to_owned(), target.to_owned()),
         };
@@ -547,20 +547,20 @@ impl Transport {
             }
         };
         let Some(request) = request else {
-            return Err(NotSent::Unserved(Unserved::Auth));
+            return Err(NotSent::Unserved(Box::new(Unserved::Auth)));
         };
         // The credential is checked above and the target is encoded, so
         // what is left to be invalid is the base URL's prefix.
         let Ok(request) = request.body(Full::new(Bytes::from(body.unwrap_or_default()))) else {
-            return Err(NotSent::Unserved(Unserved::Endpoint));
+            return Err(NotSent::Unserved(Box::new(Unserved::Endpoint)));
         };
         #[cfg(not(unix))]
         if let Endpoint::Unix(_) = &self.options.endpoint {
-            return Err(NotSent::Unserved(Unserved::Unix));
+            return Err(NotSent::Unserved(Box::new(Unserved::Unix)));
         }
         #[cfg(not(windows))]
         if let Endpoint::Pipe(_) = &self.options.endpoint {
-            return Err(NotSent::Unserved(Unserved::Pipe));
+            return Err(NotSent::Unserved(Box::new(Unserved::Pipe)));
         }
         let opened = tokio::time::timeout(self.options.timeout, async {
             let sent = match &self.options.endpoint {
@@ -603,7 +603,7 @@ impl Transport {
         let response = match self.send(hyper::Method::GET, target, None).await {
             Ok(response) => response,
             Err(NotSent::Unserved(why)) => {
-                emit(Event::Unserved(why));
+                emit(Event::Unserved(*why));
                 return Attempt::Done;
             }
             Err(NotSent::Retry(why)) => {
