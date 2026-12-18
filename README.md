@@ -1,3 +1,5 @@
+> **This repository has moved into the flotilla monorepo, as `binnacle/` in [flotilla-org/flotilla](https://github.com/flotilla-org/flotilla/tree/main/binnacle).** Open pull requests there; pushes here are refused. Issues stay here for now.
+
 # binnacle
 
 A toolkit-agnostic table/grid core, extracted from [druid_table](https://github.com/rjwittams/druid_table), to be driven from a TUI (ratatui), the web (wasm) and native GUIs over a C ABI (first: [wheelhouse](https://github.com/flotilla-org/wheelhouse)).
